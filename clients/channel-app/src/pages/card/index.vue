@@ -8,9 +8,9 @@
         <view class="hero" :class="{ compact: !heroExpanded }">
           <image class="hero-cover" :src="asset(coverUrl)" mode="aspectFill" />
           <view class="hero-shade"></view>
-          <view class="miniapp-chrome">
-            <button class="back-button" aria-label="返回名片首页" @tap="goBack"><text>‹</text><text class="back-button-label">返回</text></button>
-          </view>
+          <!-- #ifndef MP-WEIXIN -->
+          <view class="miniapp-chrome"><button class="back-button" aria-label="返回名片首页" @tap="goBack"><text>‹</text><text class="back-button-label">返回</text></button></view>
+          <!-- #endif -->
           <view class="identity">
             <button class="profile-avatar-trigger" aria-label="放大头像" @tap="avatarOpen = true"><image class="profile-avatar" :src="profile.avatar" mode="aspectFill" /></button>
             <view class="identity-copy"><view class="name-row"><text>{{ profile.name }}</text><text class="online">在线</text></view><text class="identity-meta">{{ profile.title }} · {{ companyName }}</text></view>
@@ -90,9 +90,9 @@
           <view class="assistant-content">
             <view class="assistant-scene">
               <view class="scene-overlay">
-                <view class="miniapp-chrome">
-                  <button class="back-button" aria-label="返回个人名片" @tap="face = 'front'"><text>‹</text><text class="back-button-label">返回</text></button>
-                </view>
+                <!-- #ifndef MP-WEIXIN -->
+                <view class="miniapp-chrome"><button class="back-button" aria-label="返回个人名片" @tap="face = 'front'"><text>‹</text><text class="back-button-label">返回</text></button></view>
+                <!-- #endif -->
                 <text class="scene-brand">{{ assistant.brand }}</text>
                 <view class="speech"><text>{{ assistant.greeting }}</text></view>
                 <view class="topic-cloud"><button v-for="topic in assistant.topics" :key="topic" class="topic-button" @tap="sendCompanyText(topic)"><text class="topic-label">{{ topic }}</text><text class="topic-arrow">›</text></button></view>

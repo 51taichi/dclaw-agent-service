@@ -188,6 +188,14 @@ test("agent responses render as plain answer cards and message defaults to custo
   assert.doesNotMatch(miniappCard, /company-disclosure/);
 });
 
+test("wechat miniapp omits card page back buttons without changing web navigation", () => {
+  const miniappCard = readFileSync(new URL("../clients/channel-app/src/pages/card/index.vue", import.meta.url), "utf8");
+  const guardedBackButtons = miniappCard.match(/<!-- #ifndef MP-WEIXIN -->\s*<view class="miniapp-chrome"><button class="back-button"/g) || [];
+  assert.equal(guardedBackButtons.length, 2);
+  assert.match(miniappCard, /aria-label="返回名片首页" @tap="goBack"/);
+  assert.match(miniappCard, /aria-label="返回个人名片" @tap="face = 'front'"/);
+});
+
 test("suggested questions have a clear prompt label", () => {
   const suggestions = renderConversationComponent("suggestion-chips", { items: ["你是谁", "怎么合作"] });
   const componentStyles = readFileSync(new URL("../public/components/cards.css", import.meta.url), "utf8");
