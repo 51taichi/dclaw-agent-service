@@ -9,6 +9,7 @@ const bundledMiniappImages = {
   "/console/assets/contact-qr-demo.png": "/static/brand/contact-qr-demo.png"
 };
 const preparedImageCache = new Map();
+const LAST_CARD_STORAGE_KEY = "dclaw:uni:last-card";
 
 export function localizedErrorMessage(value, fallback = "操作失败，请稍后重试") {
   const message = String(value || "").trim();
@@ -32,6 +33,21 @@ export function currentMiniappAppId() {
   } catch {
     return configured;
   }
+}
+
+export function rememberMiniappCard(publicSlug) {
+  const slug = String(publicSlug || "").trim();
+  if (!slug) return;
+  uni.setStorageSync(LAST_CARD_STORAGE_KEY, { slug, savedAt: Date.now() });
+}
+
+export function rememberedMiniappCard() {
+  const stored = uni.getStorageSync(LAST_CARD_STORAGE_KEY);
+  return String(typeof stored === "string" ? stored : stored?.slug || "").trim();
+}
+
+export function forgetMiniappCard() {
+  uni.removeStorageSync(LAST_CARD_STORAGE_KEY);
 }
 
 export function prepareImageAsset(value) {

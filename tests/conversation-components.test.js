@@ -93,6 +93,9 @@ test("miniapp opens on a workspace roster and navigates to independently shareab
   assert.match(homeSource, /currentMiniappAppId\(\)/);
   assert.match(homeSource, /\/api\/public\/miniapps\/\$\{encodeURIComponent\(appId\.value\)\}/);
   assert.match(homeSource, /uni\.navigateTo\(\{ url: `\/pages\/card\/index\?slug=/);
+  assert.match(homeSource, /const lastCard = query\.list === "1" \? "" : rememberedMiniappCard\(\)/);
+  assert.match(homeSource, /uni\.redirectTo\(\{\s+url: `\/pages\/card\/index\?slug=\$\{encodeURIComponent\(lastCard\)\}`/);
+  assert.match(homeSource, /path: "\/pages\/home\/index\?list=1"/);
   assert.match(homeSource, /v-if="workspace\.coverUrl" class="home-header-cover" :src="asset\(workspace\.coverUrl\)" mode="aspectFill"/);
   assert.match(homeSource, /data\.workspace\?\.coverUrl \|\| cards\.value\.find\(\(card\) => card\?\.profile\?\.coverUrl\)\?\.profile\?\.coverUrl/);
   assert.match(homeSource, /wx\.getMenuButtonBoundingClientRect\?\.\(\)/);
@@ -107,6 +110,10 @@ test("miniapp opens on a workspace roster and navigates to independently shareab
   assert.match(cardSource, /onShareAppMessage\(\(\) =>/);
   assert.match(cardSource, /onShareTimeline\(\(\) =>/);
   assert.match(cardSource, /path: slug \? `\/pages\/card\/index\?slug=\$\{encodeURIComponent\(slug\)\}`/);
+  assert.match(cardSource, /rememberMiniappCard\(sharePublicSlug\(\)\)/);
+  assert.match(cardSource, /aria-label="更多功能" @tap="openMoreActions"/);
+  assert.match(cardSource, /itemList: \["查看全部名片"\]/);
+  assert.match(cardSource, /forgetMiniappCard\(\);\s+uni\.reLaunch\(\{ url: "\/pages\/home\/index\?list=1" \}\)/);
   assert.match(cardSource, /canvas-id="share-card-canvas" type="2d"/);
   assert.match(cardSource, /async function prepareShareCard\(\)/);
   assert.match(cardSource, /createSelectorQuery\(\)\.in\(componentInstance\?\.proxy\)/);

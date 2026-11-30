@@ -65,7 +65,7 @@
             <button v-if="frontInput.trim()" class="send-button" aria-label="发送消息" @tap="sendFrontText(frontInput)"><AppIcon name="send" tone="white" :size="21" /></button>
             <button v-else-if="inputMode === 'text' && voiceEnabled" class="tool-button" aria-label="切换语音输入" @tap="enterVoiceMode"><AppIcon name="mic" tone="dark" :size="22" /></button>
             <button v-else class="tool-button" aria-label="切换文字输入" @tap="setTextInputMode"><AppIcon name="keyboard" tone="dark" :size="22" /></button>
-            <button v-if="!frontInput.trim()" class="tool-button" aria-label="更多功能"><AppIcon name="plus" tone="dark" :size="22" /></button>
+            <button v-if="!frontInput.trim()" class="tool-button" aria-label="更多功能" @tap="openMoreActions"><AppIcon name="plus" tone="dark" :size="22" /></button>
           </view>
         </view>
       </view>
@@ -145,7 +145,7 @@ import { computed, getCurrentInstance, nextTick, reactive, ref } from "vue";
 import { onLoad, onReady, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
 import AppIcon from "../../components/AppIcon.vue";
 import ConversationItem from "../../components/conversation/ConversationItem.vue";
-import { copyText, createId, createVoiceRecorder, localizedErrorMessage, persistentId, prepareImageAsset, request, requestRecordPermission, resolveAssetUrl, showToast, uploadBinary } from "../../runtime/index.js";
+import { copyText, createId, createVoiceRecorder, forgetMiniappCard, localizedErrorMessage, persistentId, prepareImageAsset, rememberMiniappCard, request, requestRecordPermission, resolveAssetUrl, showToast, uploadBinary } from "../../runtime/index.js";
 
 const DEFAULTS = {
   cover: "/console/assets/xiaoding-card-hero-v1.webp",
@@ -657,6 +657,9 @@ async function loadChannel() {
   try {
     const endpoint = options.deployment ? `/api/admin/deployments/${encodeURIComponent(options.deployment)}/preview` : `/api/public/channels/${encodeURIComponent(options.slug)}`;
     data.value = await request(endpoint);
+    // #ifdef MP-WEIXIN
+    rememberMiniappCard(sharePublicSlug());
+    // #endif
     outboxReady = primeOutboxCursor(data.value?.endpoints?.publicOutbox, conversationId, outboxAfter).catch((syncError) => syncError);
     companyOutboxReady = primeOutboxCursor(data.value?.endpoints?.assistantOutbox, companyConversationId, companyOutboxAfter).catch((syncError) => syncError);
     await preparePageImages();
@@ -940,6 +943,16 @@ async function handleAction(action, item) {
 
 function openQr() { if (config.value.qrCodeUrl) qrOpen.value = true; }
 function openResource(url) { if (url) showToast("资料打开能力将在发布环境接入"); }
+function openMoreActions() {
+  uni.showActionSheet({
+    itemList: ["查看全部名片"],
+    success(result) {
+      if (result.tapIndex !== 0) return;
+      forgetMiniappCard();
+      uni.reLaunch({ url: "/pages/home/index?list=1" });
+    }
+  });
+}
 function chooseImage() { uni.chooseMedia?.({ count: 1, mediaType: ["image"], success: () => showToast("图片已选择，上传适配正在接入") }); }
 
 function ensureRecorder() {

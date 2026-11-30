@@ -46,7 +46,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { onLoad, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app";
-import { currentMiniappAppId, localizedErrorMessage, request, resolveAssetUrl } from "../../runtime/index.js";
+import { currentMiniappAppId, localizedErrorMessage, rememberedMiniappCard, request, resolveAssetUrl } from "../../runtime/index.js";
 
 const workspace = ref({ name: "", logoUrl: "", coverUrl: "", accent: "#2457d6" });
 const cards = ref([]);
@@ -61,6 +61,16 @@ const homeStyle = `--home-brand-top:${navigationMetrics.contentTop}px;`;
 
 onLoad((query = {}) => {
   appId.value = String(query.appId || currentMiniappAppId()).trim();
+  // #ifdef MP-WEIXIN
+  const lastCard = query.list === "1" ? "" : rememberedMiniappCard();
+  if (lastCard) {
+    uni.redirectTo({
+      url: `/pages/card/index?slug=${encodeURIComponent(lastCard)}`,
+      fail: loadHome
+    });
+    return;
+  }
+  // #endif
   loadHome();
 });
 
@@ -71,7 +81,7 @@ onPullDownRefresh(async () => {
 
 onShareAppMessage(() => ({
   title: `${workspace.value.name || "团队"}名片`,
-  path: "/pages/home/index"
+  path: "/pages/home/index?list=1"
 }));
 
 function asset(value) {
