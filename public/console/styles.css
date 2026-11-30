@@ -159,6 +159,11 @@ h2 {
   align-items: start;
 }
 
+body.person-console .left-rail { display: none; }
+body.person-console .console-shell { grid-template-columns: minmax(0, 1fr); }
+body.person-console .layout { width: min(1240px, calc(100% - 16px)); }
+.person-logout-button { min-height: 38px; padding: 0 14px; }
+
 .workspace {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

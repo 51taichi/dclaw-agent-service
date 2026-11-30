@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>个人中台登录</title>
+    <link rel="icon" type="image/png" href="../console/assets/console-favicon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="employee-auth-shell">
+      <section id="authCard" class="employee-auth-card" hidden>
+        <header>
+          <img class="brand-logo" src="../admin/assets/dclaw-logo.png" alt="DClaw" />
+          <span id="workspaceName"></span>
+        </header>
+        <div class="employee-identity">
+          <span id="avatarFallback" class="employee-avatar-fallback"></span>
+          <img id="personAvatar" alt="" hidden />
+          <span><strong id="personName"></strong><small id="personTitle"></small></span>
+        </div>
+        <form id="authForm">
+          <div><h1 id="formTitle"></h1><p id="formHint"></p></div>
+          <label><span>登录密码</span><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password" /></label>
+          <label id="confirmField"><span>确认密码</span><input id="confirmPassword" name="confirmPassword" type="password" minlength="8" autocomplete="new-password" /></label>
+          <button id="submitButton" type="submit">进入个人中台</button>
+          <p id="formError" class="form-error" role="alert" hidden></p>
+        </form>
+      </section>
+      <section id="invalidCard" class="employee-auth-card invalid-card" hidden>
+        <img class="brand-logo" src="../admin/assets/dclaw-logo.png" alt="DClaw" />
+        <div><h1>链接已失效</h1><p id="invalidMessage">请联系管理员获取新的个人中台链接。</p></div>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

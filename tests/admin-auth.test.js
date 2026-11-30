@@ -360,3 +360,115 @@ test("deleting a workspace cascades its console tickets and sessions", async (t)
   assert.equal(session.data.authenticated, false);
   assert.equal((await request(app, launchPath, { redirect: "manual" })).response.status, 410);
 });
+
+test("employee personal consoles activate once, isolate data, and reset securely", async (t) => {
+  const app = await fixture();
+  t.after(() => app.close());
+
+  const admin = await request(app, "/api/admin/auth/login", { method: "POST", body: { password: "platform-password" } });
+  const people = app.store.listPeople("dingmai");
+  const person = people[0];
+  assert.ok(person);
+
+  const issued = await request(app, `/api/admin/people/${person.id}/access`, { cookie: admin.cookie });
+  assert.equal(issued.response.status, 200);
+  assert.equal(issued.data.access.activated, false);
+  assert.equal("accessToken" in issued.data.access, false);
+  const firstUrl = new URL(issued.data.access.accessUrl);
+  assert.equal(firstUrl.pathname, "/employee/");
+  assert.match(firstUrl.searchParams.get("token"), /^[A-Za-z0-9_-]{43}$/);
+  const firstToken = firstUrl.searchParams.get("token");
+
+  const publicAccess = await request(app, `/api/employee/auth/access/${firstToken}`);
+  assert.equal(publicAccess.response.status, 200);
+  assert.equal(publicAccess.data.access.personId, person.id);
+  assert.equal(publicAccess.data.access.activated, false);
+  assert.equal(JSON.stringify(publicAccess.data).includes("passwordHash"), false);
+  assert.equal(JSON.stringify(publicAccess.data).includes("encryptedAccessToken"), false);
+
+  const shortPassword = await request(app, "/api/employee/auth/activate", {
+    method: "POST",
+    body: { token: firstToken, password: "short" }
+  });
+  assert.equal(shortPassword.response.status, 400);
+
+  const activated = await request(app, "/api/employee/auth/activate", {
+    method: "POST",
+    body: { token: firstToken, password: "employee-password" }
+  });
+  assert.equal(activated.response.status, 200);
+  assert.equal(activated.data.role, "person");
+  assert.match(activated.cookie, /^dclaw_person_session=/);
+  assert.match(activated.setCookie, /HttpOnly/);
+  assert.match(activated.setCookie, /Max-Age=2592000/);
+
+  const duplicateActivation = await request(app, "/api/employee/auth/activate", {
+    method: "POST",
+    body: { token: firstToken, password: "another-password" }
+  });
+  assert.equal(duplicateActivation.response.status, 409);
+
+  const personSession = await request(app, `/api/employee/auth/session?person=${person.id}`, { cookie: activated.cookie });
+  assert.equal(personSession.data.authenticated, true);
+  assert.equal(personSession.data.role, "person");
+  assert.equal(personSession.data.personId, person.id);
+
+  const secondPerson = app.store.createPerson("dingmai", { id: "second-employee", name: "第二位员工", title: "销售" });
+  const websiteChannel = app.store.listWorkspaceChannels("dingmai").find((item) => item.provider === "website");
+  const secondDeployment = app.store.createDeployment("dingmai", {
+    id: "second-employee-website",
+    accountId: "second-employee-account",
+    workspaceChannelId: websiteChannel.id,
+    personId: secondPerson.id,
+    publicSlug: "second-employee-card"
+  });
+  const ownAccount = app.store.listAccounts({ personId: person.id })[0];
+  assert.ok(ownAccount);
+  const ownConversationId = Number(app.db.prepare(`INSERT INTO conversations
+    (account_id, external_conversation_id, external_user_id, display_name)
+    VALUES (?, ?, ?, ?)`
+    ).run(ownAccount.id, "employee-own-conversation", "own-customer", "本人客户").lastInsertRowid);
+  const otherConversationId = Number(app.db.prepare(`INSERT INTO conversations
+    (account_id, external_conversation_id, external_user_id, display_name)
+    VALUES (?, ?, ?, ?)`
+    ).run(secondDeployment.accountId, "employee-other-conversation", "other-customer", "其他客户").lastInsertRowid);
+
+  const personHeaders = { "x-dclaw-auth-scope": "person" };
+  const ownAccounts = await request(app, "/api/accounts", { cookie: activated.cookie, headers: personHeaders });
+  assert.equal(ownAccounts.response.status, 200);
+  assert.ok(ownAccounts.data.items.length > 0);
+  assert.ok(ownAccounts.data.items.every((item) => item.personId === person.id));
+  assert.equal(ownAccounts.data.items.some((item) => item.id === secondDeployment.accountId), false);
+
+  const ownConversation = await request(app, `/api/conversations/${ownConversationId}`, { cookie: activated.cookie, headers: personHeaders });
+  assert.equal(ownConversation.response.status, 200);
+  const otherAccount = await request(app, `/api/accounts/${secondDeployment.accountId}`, { cookie: activated.cookie, headers: personHeaders });
+  assert.equal(otherAccount.response.status, 403);
+  const otherConversation = await request(app, `/api/conversations/${otherConversationId}`, { cookie: activated.cookie, headers: personHeaders });
+  assert.equal(otherConversation.response.status, 403);
+  const adminApi = await request(app, "/api/admin/workspaces", { cookie: activated.cookie, headers: personHeaders });
+  assert.equal(adminApi.response.status, 403);
+  const adminWithBothCookies = await request(app, "/api/admin/workspaces", { cookie: `${admin.cookie}; ${activated.cookie}` });
+  assert.equal(adminWithBothCookies.response.status, 200);
+
+  const wrongPassword = await request(app, "/api/employee/auth/login", {
+    method: "POST",
+    body: { token: firstToken, password: "wrong-password" }
+  });
+  assert.equal(wrongPassword.response.status, 401);
+  const relogin = await request(app, "/api/employee/auth/login", {
+    method: "POST",
+    body: { token: firstToken, password: "employee-password" }
+  });
+  assert.equal(relogin.response.status, 200);
+
+  const reset = await request(app, `/api/admin/people/${person.id}/access/reset`, { method: "POST", cookie: admin.cookie });
+  assert.equal(reset.response.status, 200);
+  assert.equal(reset.data.access.activated, false);
+  const nextUrl = new URL(reset.data.access.accessUrl);
+  const nextToken = nextUrl.searchParams.get("token");
+  assert.notEqual(nextToken, firstToken);
+  assert.equal((await request(app, `/api/employee/auth/access/${firstToken}`)).response.status, 404);
+  assert.equal((await request(app, "/api/accounts", { cookie: activated.cookie, headers: personHeaders })).response.status, 401);
+  assert.equal((await request(app, `/api/employee/auth/access/${nextToken}`)).data.access.activated, false);
+});

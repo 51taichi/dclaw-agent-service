@@ -3,6 +3,7 @@ import { createTagEditor } from "./tag-editor.js";
 import { initUnifiedSelects } from "../components/select.js";
 
 const state = {
+  session: null,
   accounts: [],
   employees: [],
   employee: null,
@@ -30,7 +31,11 @@ const MANUAL_REPLY_MAX_ATTACHMENTS = 5;
 let alertsLoaded = false;
 
 function workspaceScope() {
-  return new URLSearchParams(location.search).get("workspace") || "";
+  return state.session?.workspaceId || new URLSearchParams(location.search).get("workspace") || "";
+}
+
+function personScope() {
+  return new URLSearchParams(location.search).get("person") || "";
 }
 
 function localizedErrorMessage(value, fallback = "操作失败，请稍后重试") {
@@ -39,14 +44,16 @@ function localizedErrorMessage(value, fallback = "操作失败，请稍后重试
 }
 
 async function api(path, options = {}) {
+  const personSession = state.session?.role === "person";
   const response = await fetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json", "X-DClaw-Workspace": workspaceScope(), ...options.headers },
+    headers: { "Content-Type": "application/json", "X-DClaw-Workspace": workspaceScope(), ...(personSession ? { "X-DClaw-Auth-Scope": "person" } : {}), ...options.headers },
     body: options.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body
   });
   if (!response.ok) {
     if (response.status === 401) {
-      redirectToAdminLogin();
+      if (personSession) redirectToPersonLogin();
+      else redirectToAdminLogin();
       throw new Error("登录状态已失效，请重新登录");
     }
     let message = `请求失败 (${response.status})`;
@@ -94,20 +101,34 @@ const tagEditor = createTagEditor({
 });
 
 async function bootstrap() {
-  const workspaceId = workspaceScope();
-  const sessionResponse = await fetch(`/api/admin/auth/session${workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : ""}`, {
-    headers: { "X-DClaw-Workspace": workspaceId }
-  });
+  const requestedPersonId = personScope();
+  const requestedWorkspaceId = new URLSearchParams(location.search).get("workspace") || "";
+  const sessionResponse = requestedPersonId
+    ? await fetch(`/api/employee/auth/session?person=${encodeURIComponent(requestedPersonId)}`)
+    : await fetch(`/api/admin/auth/session${requestedWorkspaceId ? `?workspace=${encodeURIComponent(requestedWorkspaceId)}` : ""}`, { headers: { "X-DClaw-Workspace": requestedWorkspaceId } });
   const session = await sessionResponse.json();
   if (!session.authenticated) {
-    redirectToAdminLogin();
+    if (requestedPersonId) redirectToPersonLogin();
+    else redirectToAdminLogin();
     return;
   }
+  state.session = session;
+  applySessionView();
   initUnifiedSelects();
   bindEvents();
   renderManualReplyEmojiBar();
   await loadAccounts();
   setInterval(() => { if (state.account) loadAlerts().catch(handleError); }, 5_000);
+}
+
+function applySessionView() {
+  const isPerson = state.session?.role === "person";
+  document.body.classList.toggle("person-console", isPerson);
+  if (!isPerson) return;
+  document.querySelector(".brand-copy h1").textContent = "个人管理中台";
+  els.personConsoleIdentity.textContent = `${state.session.person?.name || "智能员工"}${state.session.person?.title ? ` · ${state.session.person.title}` : ""}`;
+  els.personConsoleIdentity.hidden = false;
+  els.personLogoutButton.hidden = false;
 }
 
 function redirectToAdminLogin() {
@@ -117,6 +138,17 @@ function redirectToAdminLogin() {
   params.set("returnTo", `${location.pathname}${location.search}`);
   const target = `/admin/?${params}`;
   if (`${location.pathname}${location.search}` !== target) location.replace(target);
+}
+
+function redirectToPersonLogin() {
+  const personId = personScope() || state.session?.personId || "";
+  const target = localStorage.getItem(`dclaw:employee-access:${personId}`) || localStorage.getItem("dclaw:employee-access-url") || "/employee/";
+  if (`${location.pathname}${location.search}` !== target) location.replace(target);
+}
+
+async function logoutPerson() {
+  await fetch("/api/employee/auth/logout", { method: "POST" });
+  redirectToPersonLogin();
 }
 
 async function loadAccounts(preferredId = state.account?.id) {
@@ -785,6 +817,7 @@ function deliveryLabel(status) {
 }
 
 function bindEvents() {
+  els.personLogoutButton.addEventListener("click", () => logoutPerson().catch(handleError));
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
   document.querySelectorAll("[data-go-tab]").forEach((button) => button.addEventListener("click", () => setTab(button.dataset.goTab)));
   els.accountList.addEventListener("click", (event) => {

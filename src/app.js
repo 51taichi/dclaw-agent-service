@@ -41,6 +41,7 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
   const workspaceMiniapps = new WorkspaceMiniappService({ store, vault: credentialVault, fetchImpl, sessionTtlDays: config.wechatSessionTtlDays });
   const adminAuth = new AdminAuth({
     store,
+    credentialVault,
     platformPassword: config.platformAdminPassword,
     required: config.adminAuthRequired,
     sessionTtlHours: config.adminSessionTtlHours
@@ -76,6 +77,31 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
   });
   app.get("/api/public/miniapps/:appId", (req, res) => respondFound(res, store.publicMiniappHome(req.params.appId)));
 
+  app.get("/api/employee/auth/access/:token", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ access: adminAuth.personAccess(req.params.token) });
+  });
+  app.post("/api/employee/auth/activate", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(adminAuth.activatePerson(req, res, req.body || {}));
+  });
+  app.post("/api/employee/auth/login", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(adminAuth.loginPerson(req, res, req.body || {}));
+  });
+  app.get("/api/employee/auth/session", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const session = adminAuth.personSession(req);
+    const requestedPersonId = String(req.query.person || "").trim();
+    res.json(session.authenticated && requestedPersonId && session.personId !== requestedPersonId
+      ? { authenticated: false, authRequired: true, role: null, personId: requestedPersonId }
+      : session);
+  });
+  app.post("/api/employee/auth/logout", (req, res) => {
+    adminAuth.logoutPerson(req, res);
+    res.status(204).end();
+  });
+
   app.get("/api/admin/auth/session", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const requestedWorkspaceId = String(req.query.workspace || "").trim();
@@ -105,7 +131,7 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
     if (!isManagementApi(req.path)) return next();
     if (isPreviewApi(req.path) && adminAuth.authorizePreview(req)) return next();
     return adminAuth.requireSession(req, res, () => {
-      const denial = workspaceScopeDenial(req, store);
+      const denial = req.adminSession.role === "person" ? personScopeDenial(req, store) : workspaceScopeDenial(req, store);
       if (denial) return res.status(403).json({ error: denial, code: "WORKSPACE_ACCESS_DENIED" });
       next();
     });
@@ -146,6 +172,16 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
   app.delete("/api/admin/people/:personId", (req, res) => {
     if (!store.deletePerson(req.params.personId)) return res.status(404).json({ error: "智能员工不存在" });
     res.status(204).end();
+  });
+  app.get("/api/admin/people/:personId/access", (req, res) => {
+    const access = adminAuth.ensurePersonAccess(req.params.personId);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ access: adminPersonAccessResponse(access, personAccessUrl(config.publicBaseUrl, req, access.accessToken)) });
+  });
+  app.post("/api/admin/people/:personId/access/reset", (req, res) => {
+    const access = adminAuth.resetPersonAccess(req.params.personId);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ access: adminPersonAccessResponse(access, personAccessUrl(config.publicBaseUrl, req, access.accessToken)) });
   });
   app.get("/api/admin/workspaces/:workspaceId/channels", (req, res) => res.json({ items: store.listWorkspaceChannels(req.params.workspaceId) }));
   app.get("/api/admin/workspaces/:workspaceId/miniapp", (req, res) => res.json({ config: workspaceMiniapps.get(req.params.workspaceId) }));
@@ -286,7 +322,10 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
     res.json(publicHistoryResponse(store, access, req.query.before));
   });
 
-  app.get("/api/accounts", (req, res) => res.json({ items: store.listAccounts({ workspaceId: req.adminSession.role === "workspace" ? req.adminSession.workspaceId : String(req.query.workspace || "") }) }));
+  app.get("/api/accounts", (req, res) => res.json({ items: store.listAccounts({
+    personId: req.adminSession.role === "person" ? req.adminSession.personId : "",
+    workspaceId: req.adminSession.role === "workspace" ? req.adminSession.workspaceId : String(req.query.workspace || "")
+  }) }));
   app.post("/api/accounts", (req, res) => {
     registry.get(req.body?.provider);
     res.status(201).json(store.createAccount(req.body || {}));
@@ -430,6 +469,18 @@ function workspaceConsoleLaunchUrl(publicBaseUrl, req, token) {
   return new URL(`/api/workspace-console-launch/${encodeURIComponent(token)}`, publicBaseUrl || fallback).toString();
 }
 
+function personAccessUrl(publicBaseUrl, req, token) {
+  const fallback = `${req.protocol}://${req.get("host")}`;
+  const url = new URL("/employee/", publicBaseUrl || fallback);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+function adminPersonAccessResponse(access, accessUrl) {
+  const { accessToken: _accessToken, ...safeAccess } = access;
+  return { ...safeAccess, accessUrl };
+}
+
 function workspaceScopeDenial(req, store) {
   const session = req.adminSession;
   if (!session || session.role === "platform") return "";
@@ -467,6 +518,33 @@ function workspaceScopeDenial(req, store) {
     return resourceBelongsToWorkspace(alert ? store.getAccount(alert.accountId) : null, workspaceId);
   }
   return "当前账号无权执行此操作";
+}
+
+function personScopeDenial(req, store) {
+  const personId = req.adminSession?.personId;
+  const path = req.path;
+  if (!personId) return "个人账号无效";
+  if (path === "/api/accounts") return req.method === "GET" ? "" : "个人账号不能新建渠道账号";
+  let match = path.match(/^\/api\/accounts\/([^/]+)/);
+  if (match) return resourceBelongsToPerson(store.getAccount(decodeURIComponent(match[1])), personId);
+  match = path.match(/^\/api\/(?:flow-machines|tag-schemas)\/([^/]+)/);
+  if (match) return resourceBelongsToPerson(store.getAccount(decodeURIComponent(match[1])), personId);
+  match = path.match(/^\/api\/conversations\/(\d+)/);
+  if (match) {
+    const conversation = store.getConversation(Number(match[1]));
+    return resourceBelongsToPerson(conversation ? store.getAccount(conversation.accountId) : null, personId);
+  }
+  match = path.match(/^\/api\/alerts\/(\d+)/);
+  if (match) {
+    const alert = store.getAlert(Number(match[1]));
+    return resourceBelongsToPerson(alert ? store.getAccount(alert.accountId) : null, personId);
+  }
+  return "个人账号只能访问本人中台数据";
+}
+
+function resourceBelongsToPerson(resource, personId) {
+  if (!resource) return "请求的资源不存在";
+  return resource.personId === personId ? "" : "无权访问其他员工的数据";
 }
 
 function resourceBelongsToWorkspace(resource, workspaceId) {

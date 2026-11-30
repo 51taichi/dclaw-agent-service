@@ -151,6 +151,18 @@ button, a.secondary, .asset-file-button { flex: 0 0 auto; white-space: nowrap; }
 .person-channel-row strong, .person-channel-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-channel-row small { margin-top: 3px; color: #758099; font-size: 11px; }
 .person-channel-row .row-switch { display: block; }
+.person-access-section { display: grid; gap: 12px; margin-top: 6px; padding: 14px; border: 1px solid #ccd6ef; border-radius: 7px; background: linear-gradient(135deg, #f8faff, #f3f7ff); }
+.person-access-head { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 11px; }
+.person-access-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 7px; background: #e7edff; color: #3148c8; }
+.person-access-icon svg { width: 20px; height: 20px; }
+.person-access-head > span:nth-child(2) { min-width: 0; }
+.person-access-head strong, .person-access-head small { display: block; }
+.person-access-head strong { color: #26314a; font-size: 14px; }
+.person-access-head small { margin-top: 4px; color: #717d95; font-size: 11px; }
+.person-access-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.person-access-link-row input { min-width: 0; min-height: 40px; padding: 9px 11px; border: 1px solid #d4dbea; border-radius: 6px; background: #fff; color: #39445d; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.person-access-link-row button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; }
+.person-access-link-row button svg { width: 15px; height: 15px; }
 .agent-binding-block { display: grid; gap: 10px; padding: 12px; border: 1px solid #dce1ec; border-radius: 7px; background: #f8f9fc; }
 .agent-binding-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
 .agent-binding-head > span { display: inline-flex; align-items: center; gap: 7px; color: #27324a; font-size: 14px; font-weight: 850; }
@@ -509,6 +521,8 @@ button, a.secondary, .asset-file-button { flex: 0 0 auto; white-space: nowrap; }
   .workspace-miniapp-actions { align-items: stretch; flex-direction: column; }
   .workspace-miniapp-actions .button-row { flex-wrap: wrap; }
   .person-channel-list { grid-template-columns: 1fr; }
+  .person-access-link-row { grid-template-columns: 1fr 1fr; }
+  .person-access-link-row input { grid-column: 1 / -1; }
   .form-footer { align-items: stretch; flex-direction: column; }
   .button-row { justify-content: flex-end; }
 }

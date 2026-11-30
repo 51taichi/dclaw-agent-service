@@ -21,13 +21,13 @@ export class CredentialVault {
   decrypt(value) {
     this.assertConfigured();
     const [version, encodedIv, encodedTag, encodedValue, extra] = String(value || "").split(".");
-    if (version !== "v1" || !encodedIv || !encodedTag || !encodedValue || extra) throw new Error("小程序密钥数据无效");
+    if (version !== "v1" || !encodedIv || !encodedTag || !encodedValue || extra) throw new Error("加密凭证数据无效");
     try {
       const decipher = createDecipheriv("aes-256-gcm", this.key, Buffer.from(encodedIv, "base64url"));
       decipher.setAuthTag(Buffer.from(encodedTag, "base64url"));
       return Buffer.concat([decipher.update(Buffer.from(encodedValue, "base64url")), decipher.final()]).toString("utf8");
     } catch {
-      throw new Error("小程序密钥无法解密，请检查主加密密钥");
+      throw new Error("加密凭证无法解密，请检查主加密密钥");
     }
   }
 

@@ -114,6 +114,18 @@
                     <div class="section-title compact"><h2>开通端口</h2></div>
                     <div id="personChannelList" class="person-channel-list"></div>
                   </section>
+                  <section id="personAccessSection" class="person-access-section wide" hidden>
+                    <div class="person-access-head">
+                      <span class="person-access-icon"><svg><use href="#i-key"/></svg></span>
+                      <span><strong>个人中台账号</strong><small>将专属链接转发给员工，由员工首次打开设置密码</small></span>
+                      <span id="personAccessStatus" class="pill off">未激活</span>
+                    </div>
+                    <div class="person-access-link-row">
+                      <input id="personAccessUrl" type="text" readonly aria-label="个人中台专属链接" />
+                      <button id="copyPersonAccess" class="secondary" type="button"><svg><use href="#i-copy"/></svg>复制链接</button>
+                      <button id="resetPersonAccess" class="secondary danger" type="button"><svg><use href="#i-key"/></svg>重置密码与链接</button>
+                    </div>
+                  </section>
                   <div class="form-footer wide person-form-actions"><button id="deletePerson" class="secondary danger" type="button"><svg><use href="#i-trash"/></svg>删除员工</button><button class="primary" type="submit"><svg><use href="#i-save"/></svg>保存人物</button></div>
                 </form>
               </div>

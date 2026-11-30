@@ -291,6 +291,23 @@ function migrate(db) {
       UNIQUE(workspace_id, id)
     );
 
+    CREATE TABLE IF NOT EXISTS person_access_credentials (
+      person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+      access_token_hash TEXT NOT NULL UNIQUE,
+      encrypted_access_token TEXT NOT NULL,
+      password_hash TEXT NOT NULL DEFAULT '',
+      activated_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (${nowSql}),
+      updated_at TEXT NOT NULL DEFAULT (${nowSql})
+    );
+
+    CREATE TABLE IF NOT EXISTS person_sessions (
+      token_hash TEXT PRIMARY KEY,
+      person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (${nowSql})
+    );
+
     CREATE TABLE IF NOT EXISTS workspace_channels (
       id TEXT PRIMARY KEY,
       workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -420,6 +437,7 @@ function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_agent_configs_defaults ON agent_configs(default_for_person, default_for_assistant);
     CREATE INDEX IF NOT EXISTS idx_workspace_wechat_visitors_openid ON workspace_wechat_visitors(app_id, openid);
     CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_person_sessions_expiry ON person_sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_preview_launch_tickets_expiry ON preview_launch_tickets(expires_at);
     CREATE INDEX IF NOT EXISTS idx_preview_sessions_expiry ON preview_sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_workspace_console_launch_tickets_expiry ON workspace_console_launch_tickets(expires_at);

@@ -4,6 +4,7 @@ const COOKIE_NAME = "dclaw_admin_session";
 const LEGACY_PREVIEW_COOKIE_NAME = "dclaw_preview_session";
 const PREVIEW_COOKIE_PREFIX = "dclaw_preview_session_";
 const WORKSPACE_CONSOLE_COOKIE_PREFIX = "dclaw_workspace_console_session_";
+const PERSON_SESSION_COOKIE_NAME = "dclaw_person_session";
 const PASSWORD_MIN_LENGTH = 8;
 const PERMANENT_SESSION_EXPIRY = "9999-12-31T23:59:59.999Z";
 const PERSISTENT_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
@@ -11,10 +12,12 @@ const PREVIEW_LAUNCH_TICKET_TTL_MS = 2 * 60 * 1000;
 const PREVIEW_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const WORKSPACE_CONSOLE_LAUNCH_TICKET_TTL_MS = 2 * 60 * 1000;
 const WORKSPACE_CONSOLE_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PERSON_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export class AdminAuth {
-  constructor({ store, platformPassword = "", required = false, sessionTtlHours = 0 } = {}) {
+  constructor({ store, credentialVault, platformPassword = "", required = false, sessionTtlHours = 0 } = {}) {
     this.store = store;
+    this.credentialVault = credentialVault;
     this.platformPassword = String(platformPassword || "");
     this.required = Boolean(required);
     const ttlHours = Number(sessionTtlHours);
@@ -95,11 +98,82 @@ export class AdminAuth {
     for (const [name] of consoleCookies) clearWorkspaceConsoleCookie(req, res, name);
   }
 
+  ensurePersonAccess(personId) {
+    const person = this.store.getPerson(String(personId || ""));
+    if (!person) throw notFound("智能员工不存在");
+    let access = this.store.getPersonAccess(person.id);
+    if (!access) access = this.rotatePersonAccess(person.id);
+    return this.personAccessView(access);
+  }
+
+  resetPersonAccess(personId) {
+    const person = this.store.getPerson(String(personId || ""));
+    if (!person) throw notFound("智能员工不存在");
+    return this.personAccessView(this.rotatePersonAccess(person.id));
+  }
+
+  personAccess(token) {
+    const access = this.store.getPersonAccessByTokenHash(tokenHash(token));
+    if (!access || !access.enabled) throw notFound("员工中台链接无效或已停用");
+    return this.personAccessView(access, false);
+  }
+
+  activatePerson(req, res, { token = "", password = "" } = {}) {
+    const access = this.store.getPersonAccessByTokenHash(tokenHash(token));
+    if (!access || !access.enabled) throw notFound("员工中台链接无效或已停用");
+    if (access.passwordHash) throw conflict("该员工账号已经激活，请直接登录");
+    const normalizedPassword = this.validatePersonPassword(password);
+    this.store.setPersonPassword(access.personId, hashPassword(normalizedPassword));
+    this.store.deletePersonSessions(access.personId);
+    return this.createPersonLoginSession(req, res, access);
+  }
+
+  loginPerson(req, res, { token = "", password = "" } = {}) {
+    this.assertLoginAllowed(req);
+    const access = this.store.getPersonAccessByTokenHash(tokenHash(token));
+    const valid = Boolean(access?.enabled && access.passwordHash && verifyPassword(String(password || ""), access.passwordHash));
+    if (!valid) {
+      this.recordFailure(req);
+      throw unauthorized(access && !access.passwordHash ? "该员工账号尚未激活，请先设置密码" : "登录密码不正确");
+    }
+    this.clearFailures(req);
+    return this.createPersonLoginSession(req, res, access);
+  }
+
+  personSession(req) {
+    const token = cookieValue(req, PERSON_SESSION_COOKIE_NAME);
+    const row = token ? this.store.getPersonSession(tokenHash(token)) : null;
+    return row ? {
+      authenticated: true,
+      authRequired: true,
+      role: "person",
+      workspaceId: row.workspaceId,
+      personId: row.personId,
+      workspace: { id: row.workspaceId, name: row.workspaceName, slug: row.workspaceSlug },
+      person: { id: row.personId, name: row.personName, title: row.personTitle, avatarUrl: row.avatarUrl },
+      expiresAt: row.expiresAt
+    } : { authenticated: false, authRequired: true, role: null, workspaceId: null, personId: null };
+  }
+
+  logoutPerson(req, res) {
+    const token = cookieValue(req, PERSON_SESSION_COOKIE_NAME);
+    if (token) this.store.deletePersonSession(tokenHash(token));
+    clearPersonSessionCookie(req, res);
+  }
+
   requireSession(req, res, next) {
+    const personSession = this.personSession(req);
+    const personScopeRequested = String(req.header("x-dclaw-auth-scope") || "").toLowerCase() === "person";
+    if (personScopeRequested) {
+      if (!personSession.authenticated) return res.status(401).json({ error: "请先登录个人中台", code: "PERSON_LOGIN_REQUIRED" });
+      req.adminSession = personSession;
+      return next();
+    }
     const requestedWorkspaceId = String(req.header("x-dclaw-workspace") || req.query.workspace || "").trim();
     const session = this.session(req, requestedWorkspaceId);
-    if (!session.authenticated) return res.status(401).json({ error: "请先登录管理后台", code: "ADMIN_LOGIN_REQUIRED" });
-    req.adminSession = session;
+    if (session.authenticated) req.adminSession = session;
+    else if (personSession.authenticated) req.adminSession = personSession;
+    else return res.status(401).json({ error: "请先登录管理后台", code: "ADMIN_LOGIN_REQUIRED" });
     next();
   }
 
@@ -176,6 +250,46 @@ export class AdminAuth {
     const normalized = String(password || "");
     if (normalized.length < PASSWORD_MIN_LENGTH) throw new TypeError(`工作区密码至少需要 ${PASSWORD_MIN_LENGTH} 位`);
     return normalized;
+  }
+
+  validatePersonPassword(password) {
+    const normalized = String(password || "");
+    if (normalized.length < PASSWORD_MIN_LENGTH) throw new TypeError(`个人密码至少需要 ${PASSWORD_MIN_LENGTH} 位`);
+    return normalized;
+  }
+
+  rotatePersonAccess(personId) {
+    const accessToken = randomBytes(32).toString("base64url");
+    this.store.deletePersonSessions(personId);
+    return this.store.savePersonAccess({
+      personId,
+      accessTokenHash: tokenHash(accessToken),
+      encryptedAccessToken: this.credentialVault.encrypt(accessToken),
+      passwordHash: "",
+      activatedAt: null
+    });
+  }
+
+  personAccessView(access, includeToken = true) {
+    return {
+      personId: access.personId,
+      workspaceId: access.workspaceId,
+      workspaceName: access.workspaceName,
+      personName: access.personName,
+      personTitle: access.personTitle,
+      avatarUrl: access.avatarUrl,
+      activated: Boolean(access.passwordHash),
+      activatedAt: access.activatedAt,
+      accessToken: includeToken ? this.credentialVault.decrypt(access.encryptedAccessToken) : undefined
+    };
+  }
+
+  createPersonLoginSession(req, res, access) {
+    const sessionToken = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + PERSON_SESSION_TTL_MS).toISOString();
+    this.store.createPersonSession({ tokenHash: tokenHash(sessionToken), personId: access.personId, expiresAt });
+    setPersonSessionCookie(req, res, sessionToken, PERSON_SESSION_TTL_MS);
+    return { authenticated: true, role: "person", workspaceId: access.workspaceId, personId: access.personId, expiresAt };
   }
 
   assertLoginAllowed(req) {
@@ -297,6 +411,16 @@ function clearWorkspaceConsoleCookie(req, res, name) {
   res.append("Set-Cookie", `${name}=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
 }
 
+function setPersonSessionCookie(req, res, token, maxAgeMs) {
+  const secure = req.secure || String(req.headers["x-forwarded-proto"] || "").split(",", 1)[0].trim() === "https";
+  res.setHeader("Set-Cookie", `${PERSON_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? "; Secure" : ""}`);
+}
+
+function clearPersonSessionCookie(req, res) {
+  const secure = req.secure || String(req.headers["x-forwarded-proto"] || "").split(",", 1)[0].trim() === "https";
+  res.setHeader("Set-Cookie", `${PERSON_SESSION_COOKIE_NAME}=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
+}
+
 function sessionView(row, authRequired) {
   return {
     authenticated: true,
@@ -337,5 +461,11 @@ function notFound(message) {
 function gone(message) {
   const error = new Error(message);
   error.status = 410;
+  return error;
+}
+
+function conflict(message) {
+  const error = new Error(message);
+  error.status = 409;
   return error;
 }

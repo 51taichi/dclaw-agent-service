@@ -4,7 +4,7 @@ const state = {
   session: null,
   workspaces: [], workspace: null, people: [], channels: [], deployments: [], channelTypes: [],
   miniappConfig: null,
-  person: null, creatingWorkspace: false, creatingPerson: false,
+  person: null, personAccess: null, creatingWorkspace: false, creatingPerson: false,
   agentConfigs: [], agentDefaults: { defaultAgentConfigId: "" },
   agentConfig: null, creatingAgentConfig: false, configProvider: "website", focusedConfigField: "", miniappMapFace: "back"
 };
@@ -219,9 +219,11 @@ async function loadWorkspaceContext() {
   state.deployments = deployments.items;
   state.miniappConfig = miniapp.config;
   state.person = state.people.find((item) => item.id === state.person?.id) || state.people[0] || null;
+  state.personAccess = null;
   state.creatingWorkspace = false;
   state.creatingPerson = false;
   renderAll();
+  await loadPersonAccess();
 }
 
 function renderAll() {
@@ -345,6 +347,52 @@ function renderPersonForm() {
   renderAgentBindingSelect(form, "agentConfigId", agentOverrideEnabled, person?.agentConfigId || "");
   renderDynamicFields(els.personProfileFields, personProfileFields(), person?.profile || {});
   els.deletePerson.hidden = !person;
+  renderPersonAccess();
+}
+
+function renderPersonAccess() {
+  const visible = Boolean(state.person && !state.creatingPerson);
+  els.personAccessSection.hidden = !visible;
+  if (!visible) return;
+  const access = state.personAccess;
+  els.personAccessStatus.textContent = access?.activated ? "已激活" : "未激活";
+  els.personAccessStatus.className = `pill ${access?.activated ? "ok" : "off"}`;
+  els.personAccessUrl.value = access?.accessUrl || "正在生成专属链接...";
+  els.copyPersonAccess.disabled = !access?.accessUrl;
+  els.resetPersonAccess.disabled = !access?.accessUrl;
+}
+
+async function loadPersonAccess() {
+  if (!state.person || state.creatingPerson) {
+    state.personAccess = null;
+    renderPersonAccess();
+    return;
+  }
+  const personId = state.person.id;
+  const result = await api(`/api/admin/people/${encodeURIComponent(personId)}/access`);
+  if (state.person?.id !== personId || state.creatingPerson) return;
+  state.personAccess = result.access;
+  renderPersonAccess();
+}
+
+async function copyPersonAccess() {
+  const value = state.personAccess?.accessUrl || "";
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    els.personAccessUrl.select();
+    document.execCommand("copy");
+  }
+  toast("个人中台链接已复制");
+}
+
+async function resetPersonAccess() {
+  if (!state.person || !confirm(`确认重置“${state.person.name}”的个人中台密码吗？\n\n原链接和全部登录状态将立即失效，并生成新的首次设置密码链接。`)) return;
+  const result = await api(`/api/admin/people/${encodeURIComponent(state.person.id)}/access/reset`, { method: "POST" });
+  state.personAccess = result.access;
+  renderPersonAccess();
+  toast("密码已重置，新链接已生成");
 }
 
 function personProfileFields() {
@@ -1098,7 +1146,9 @@ function bindEvents() {
     if (!button) return;
     state.person = state.people.find((item) => item.id === button.dataset.personId);
     state.creatingPerson = false;
+    state.personAccess = null;
     renderPeople();
+    loadPersonAccess().catch(handleError);
   });
   els.personList.addEventListener("change", (event) => { const toggle = event.target.closest("[data-person-toggle]"); if (!toggle) return; toggleAdminItem("people", toggle.dataset.personToggle, toggle.checked, `/api/admin/people/${encodeURIComponent(toggle.dataset.personToggle)}`, (item) => item.name).then(() => { toggle.closest("label").title = `${toggle.checked ? "停用" : "启用"}${state.people.find((item) => item.id === toggle.dataset.personToggle)?.name || "人物"}`; }).catch((error) => { toggle.checked = !toggle.checked; handleError(error); }); });
   let draggedPersonId = "";
@@ -1146,7 +1196,7 @@ function bindEvents() {
   els.personChannelList.addEventListener("change", (event) => { const toggle = event.target.closest("[data-person-channel-toggle]"); if (!toggle) return; togglePersonChannel(toggle.dataset.personChannelToggle, toggle.checked).catch((error) => { toggle.checked = !toggle.checked; handleError(error); }); });
   els.newWorkspace.addEventListener("click", startWorkspace);
   els.openWorkspaceConsole.addEventListener("click", () => openWorkspaceConsole().catch(handleError));
-  els.newPerson.addEventListener("click", () => { state.creatingPerson = true; state.person = null; renderPeople(); els.personForm.elements.id.focus(); });
+  els.newPerson.addEventListener("click", () => { state.creatingPerson = true; state.person = null; state.personAccess = null; renderPeople(); els.personForm.elements.id.focus(); });
   els.newAgentConfig.addEventListener("click", () => { state.creatingAgentConfig = true; state.agentConfig = null; renderAgentLibrary(); els.agentConfigForm.elements.id.focus(); });
   els.agentConfigList.addEventListener("click", (event) => { const button = event.target.closest("[data-agent-config-id]"); if (!button) return; state.agentConfig = state.agentConfigs.find((item) => item.id === button.dataset.agentConfigId); state.creatingAgentConfig = false; renderAgentLibrary(); });
   document.querySelectorAll("[data-config-provider]").forEach((button) => button.addEventListener("click", () => { state.focusedConfigField = ""; activateConfigProvider(button.dataset.configProvider); }));
@@ -1219,6 +1269,8 @@ function bindEvents() {
   els.workspaceForm.addEventListener("submit", (event) => saveWorkspace(event).catch(handleError));
   els.personForm.addEventListener("submit", (event) => savePerson(event).catch(handleError));
   els.deletePerson.addEventListener("click", () => deletePerson().catch(handleError));
+  els.copyPersonAccess.addEventListener("click", () => copyPersonAccess().catch(handleError));
+  els.resetPersonAccess.addEventListener("click", () => resetPersonAccess().catch(handleError));
   document.querySelectorAll("[data-publish-provider]").forEach((button) => button.addEventListener("click", () => publishProviderConfig(button.dataset.publishProvider).catch(handleError)));
   document.querySelectorAll("[data-deploy-provider='website']").forEach((button) => button.addEventListener("click", openWebsiteDeployDialog));
   document.querySelectorAll("[data-preview-provider]").forEach((button) => button.addEventListener("click", () => openDraftPreview(button.dataset.previewProvider).catch(handleError)));

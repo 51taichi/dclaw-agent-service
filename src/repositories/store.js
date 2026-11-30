@@ -7,9 +7,9 @@ export class Store {
     this.db = db;
   }
 
-  listAccounts({ includeSecrets = false, workspaceId = "" } = {}) {
-    const where = workspaceId ? "WHERE workspace_id = ?" : "";
-    const rows = this.db.prepare(`SELECT * FROM channel_accounts ${where} ORDER BY CASE provider WHEN 'website' THEN 1 WHEN 'miniapp' THEN 2 ELSE 3 END, created_at, id`).all(...(workspaceId ? [workspaceId] : []));
+  listAccounts({ includeSecrets = false, workspaceId = "", personId = "" } = {}) {
+    const where = personId ? "WHERE person_id = ?" : workspaceId ? "WHERE workspace_id = ?" : "";
+    const rows = this.db.prepare(`SELECT * FROM channel_accounts ${where} ORDER BY CASE provider WHEN 'website' THEN 1 WHEN 'miniapp' THEN 2 ELSE 3 END, created_at, id`).all(...(personId ? [personId] : workspaceId ? [workspaceId] : []));
     return rows.map((row) => accountView(row, includeSecrets, this.db));
   }
 
@@ -185,6 +185,75 @@ export class Store {
 
   deleteWorkspaceConsoleLaunchTickets(workspaceId) {
     this.db.prepare("DELETE FROM workspace_console_launch_tickets WHERE workspace_id = ?").run(workspaceId);
+  }
+
+  getPersonAccess(personId) {
+    const row = this.db.prepare(`SELECT access.*, person.workspace_id, person.name AS person_name, person.title AS person_title,
+        person.avatar_url, person.enabled AS person_enabled, workspace.name AS workspace_name, workspace.slug AS workspace_slug,
+        workspace.enabled AS workspace_enabled
+      FROM person_access_credentials access
+      JOIN people person ON person.id = access.person_id
+      JOIN workspaces workspace ON workspace.id = person.workspace_id
+      WHERE access.person_id = ?`).get(personId);
+    return row ? personAccessView(row) : null;
+  }
+
+  getPersonAccessByTokenHash(accessTokenHash) {
+    const row = this.db.prepare(`SELECT access.*, person.workspace_id, person.name AS person_name, person.title AS person_title,
+        person.avatar_url, person.enabled AS person_enabled, workspace.name AS workspace_name, workspace.slug AS workspace_slug,
+        workspace.enabled AS workspace_enabled
+      FROM person_access_credentials access
+      JOIN people person ON person.id = access.person_id
+      JOIN workspaces workspace ON workspace.id = person.workspace_id
+      WHERE access.access_token_hash = ?`).get(accessTokenHash);
+    return row ? personAccessView(row) : null;
+  }
+
+  savePersonAccess({ personId, accessTokenHash, encryptedAccessToken, passwordHash = "", activatedAt = null }) {
+    const timestamp = isoNow();
+    this.db.prepare(`INSERT INTO person_access_credentials
+      (person_id, access_token_hash, encrypted_access_token, password_hash, activated_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(person_id) DO UPDATE SET access_token_hash = excluded.access_token_hash,
+        encrypted_access_token = excluded.encrypted_access_token, password_hash = excluded.password_hash,
+        activated_at = excluded.activated_at, updated_at = excluded.updated_at`)
+      .run(personId, accessTokenHash, encryptedAccessToken, passwordHash, activatedAt, timestamp, timestamp);
+    return this.getPersonAccess(personId);
+  }
+
+  setPersonPassword(personId, passwordHash) {
+    const timestamp = isoNow();
+    const result = this.db.prepare(`UPDATE person_access_credentials SET password_hash = ?, activated_at = ?, updated_at = ? WHERE person_id = ?`)
+      .run(passwordHash, timestamp, timestamp, personId);
+    return Boolean(result.changes);
+  }
+
+  createPersonSession({ tokenHash, personId, expiresAt }) {
+    this.db.prepare("DELETE FROM person_sessions WHERE expires_at <= ?").run(isoNow());
+    this.db.prepare("INSERT INTO person_sessions (token_hash, person_id, expires_at) VALUES (?, ?, ?)").run(tokenHash, personId, expiresAt);
+  }
+
+  getPersonSession(tokenHash) {
+    this.db.prepare("DELETE FROM person_sessions WHERE expires_at <= ?").run(isoNow());
+    const row = this.db.prepare(`SELECT session.*, person.workspace_id, person.name AS person_name, person.title AS person_title,
+        person.avatar_url, person.enabled AS person_enabled, workspace.name AS workspace_name,
+        workspace.slug AS workspace_slug, workspace.enabled AS workspace_enabled
+      FROM person_sessions session JOIN people person ON person.id = session.person_id
+      JOIN workspaces workspace ON workspace.id = person.workspace_id
+      WHERE session.token_hash = ? AND session.expires_at > ?`).get(tokenHash, isoNow());
+    if (!row || !row.person_enabled || !row.workspace_enabled) {
+      if (row) this.deletePersonSession(tokenHash);
+      return null;
+    }
+    return personSessionView(row);
+  }
+
+  deletePersonSession(tokenHash) {
+    this.db.prepare("DELETE FROM person_sessions WHERE token_hash = ?").run(tokenHash);
+  }
+
+  deletePersonSessions(personId) {
+    this.db.prepare("DELETE FROM person_sessions WHERE person_id = ?").run(personId);
   }
 
   createPreviewLaunchTicket({ tokenHash, workspaceId, resourceType, resourceId, launchPath, expiresAt }) {
@@ -1572,6 +1641,37 @@ function personView(row) {
     deploymentCount: Number(row.deployment_count || 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at
+  };
+}
+
+function personAccessView(row) {
+  return {
+    personId: row.person_id,
+    workspaceId: row.workspace_id,
+    workspaceName: row.workspace_name,
+    workspaceSlug: row.workspace_slug,
+    personName: row.person_name,
+    personTitle: row.person_title || "",
+    avatarUrl: row.avatar_url || "",
+    enabled: Boolean(row.person_enabled && row.workspace_enabled),
+    encryptedAccessToken: row.encrypted_access_token,
+    passwordHash: row.password_hash || "",
+    activatedAt: row.activated_at || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function personSessionView(row) {
+  return {
+    personId: row.person_id,
+    workspaceId: row.workspace_id,
+    workspaceName: row.workspace_name,
+    workspaceSlug: row.workspace_slug,
+    personName: row.person_name,
+    personTitle: row.person_title || "",
+    avatarUrl: row.avatar_url || "",
+    expiresAt: row.expires_at
   };
 }
 
