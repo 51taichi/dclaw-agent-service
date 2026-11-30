@@ -145,7 +145,7 @@ import { computed, getCurrentInstance, nextTick, reactive, ref } from "vue";
 import { onLoad, onReady, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
 import AppIcon from "../../components/AppIcon.vue";
 import ConversationItem from "../../components/conversation/ConversationItem.vue";
-import { copyText, createId, createVoiceRecorder, forgetMiniappCard, localizedErrorMessage, persistentId, prepareImageAsset, rememberMiniappCard, request, requestRecordPermission, resolveAssetUrl, showToast, uploadBinary } from "../../runtime/index.js";
+import { copyText, createId, createVoiceRecorder, localizedErrorMessage, persistentId, prepareImageAsset, rememberMiniappCard, request, requestRecordPermission, resolveAssetUrl, showToast, uploadBinary } from "../../runtime/index.js";
 
 const DEFAULTS = {
   cover: "/console/assets/xiaoding-card-hero-v1.webp",
@@ -945,15 +945,14 @@ function openQr() { if (config.value.qrCodeUrl) qrOpen.value = true; }
 function openResource(url) { if (url) showToast("资料打开能力将在发布环境接入"); }
 function openMoreActions() {
   uni.showActionSheet({
-    itemList: ["查看全部名片"],
+    itemList: ["从相册选择", "拍摄照片"],
     success(result) {
-      if (result.tapIndex !== 0) return;
-      forgetMiniappCard();
-      uni.reLaunch({ url: "/pages/home/index?list=1" });
+      if (result.tapIndex === 0) chooseImage(["album"]);
+      else if (result.tapIndex === 1) chooseImage(["camera"]);
     }
   });
 }
-function chooseImage() { uni.chooseMedia?.({ count: 1, mediaType: ["image"], success: () => showToast("图片已选择，上传适配正在接入") }); }
+function chooseImage(sourceType = ["album", "camera"]) { uni.chooseMedia?.({ count: 1, mediaType: ["image"], sourceType, success: () => showToast("图片已选择，上传适配正在接入") }); }
 
 function ensureRecorder() {
   if (recorder) return recorder;

@@ -112,8 +112,11 @@ test("miniapp opens on a workspace roster and navigates to independently shareab
   assert.match(cardSource, /path: slug \? `\/pages\/card\/index\?slug=\$\{encodeURIComponent\(slug\)\}`/);
   assert.match(cardSource, /rememberMiniappCard\(sharePublicSlug\(\)\)/);
   assert.match(cardSource, /aria-label="更多功能" @tap="openMoreActions"/);
-  assert.match(cardSource, /itemList: \["查看全部名片"\]/);
-  assert.match(cardSource, /forgetMiniappCard\(\);\s+uni\.reLaunch\(\{ url: "\/pages\/home\/index\?list=1" \}\)/);
+  assert.match(cardSource, /itemList: \["从相册选择", "拍摄照片"\]/);
+  assert.match(cardSource, /tapIndex === 0\) chooseImage\(\["album"\]\)/);
+  assert.match(cardSource, /tapIndex === 1\) chooseImage\(\["camera"\]\)/);
+  assert.doesNotMatch(cardSource, /查看全部名片/);
+  assert.doesNotMatch(cardSource, /forgetMiniappCard/);
   assert.match(cardSource, /canvas-id="share-card-canvas" type="2d"/);
   assert.match(cardSource, /async function prepareShareCard\(\)/);
   assert.match(cardSource, /createSelectorQuery\(\)\.in\(componentInstance\?\.proxy\)/);

@@ -46,10 +46,6 @@ export function rememberedMiniappCard() {
   return String(typeof stored === "string" ? stored : stored?.slug || "").trim();
 }
 
-export function forgetMiniappCard() {
-  uni.removeStorageSync(LAST_CARD_STORAGE_KEY);
-}
-
 export function prepareImageAsset(value) {
   const resolved = resolveAssetUrl(value);
   if (PLATFORM !== "mp-weixin" || !/^https?:/i.test(resolved)) return Promise.resolve(resolved);
