@@ -135,7 +135,7 @@
       <!-- #endif -->
     </view>
     <!-- #ifdef MP-WEIXIN -->
-    <canvas id="share-card-canvas" canvas-id="share-card-canvas" class="share-card-canvas" />
+    <canvas id="share-card-canvas" canvas-id="share-card-canvas" type="2d" class="share-card-canvas" />
     <!-- #endif -->
   </view>
 </template>
@@ -263,7 +263,7 @@ onLoad((query = {}) => {
     return;
   }
   // #ifdef MP-WEIXIN
-  uni.showShareMenu?.({ menus: ["shareAppMessage", "shareTimeline"] });
+  uni.hideShareMenu?.();
   wechatLoginVisible.value = !wechatNickname.value && uni.getStorageSync(WECHAT_LOGIN_SKIPPED_KEY) !== true;
   // #endif
   initializeCard();
@@ -504,12 +504,40 @@ function fitCanvasText(context, value, maxWidth) {
   return start > 0 ? `${text.slice(0, start)}…` : "";
 }
 
-function canvasToShareImage() {
+function queryShareCanvas() {
+  return new Promise((resolve, reject) => {
+    const query = uni.createSelectorQuery().in(componentInstance?.proxy);
+    query.select(`#${SHARE_CANVAS_ID}`).fields({ node: true, size: true }, (result) => {
+      if (result?.node) resolve(result.node);
+      else reject(new Error("SHARE_CANVAS_NODE_MISSING"));
+    }).exec();
+  });
+}
+
+function loadCanvasImage(canvas, src) {
+  return new Promise((resolve, reject) => {
+    const image = canvas.createImage();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("SHARE_CANVAS_IMAGE_LOAD_FAILED"));
+    image.src = src;
+  });
+}
+
+function flushShareCanvas(canvas) {
+  return new Promise((resolve) => {
+    if (typeof canvas.requestAnimationFrame === "function") canvas.requestAnimationFrame(resolve);
+    else setTimeout(resolve, 16);
+  });
+}
+
+function canvasToShareImage(canvas) {
   return new Promise((resolve, reject) => {
     uni.canvasToTempFilePath({
-      canvasId: SHARE_CANVAS_ID,
-      width: SHARE_CARD_WIDTH,
-      height: SHARE_CARD_HEIGHT,
+      canvas,
+      x: 0,
+      y: 0,
+      width: canvas.width,
+      height: canvas.height,
       destWidth: 1000,
       destHeight: 800,
       fileType: "jpg",
@@ -522,57 +550,69 @@ function canvasToShareImage() {
 
 async function prepareShareCard() {
   // #ifdef MP-WEIXIN
+  let stage = "canvas-query";
   try {
     await nextTick();
+    const canvas = await queryShareCanvas();
+    canvas.width = 1000;
+    canvas.height = 800;
+    const context = canvas.getContext("2d");
+    context.scale(2, 2);
+    context.clearRect(0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
+
+    stage = "asset-load";
     const cover = asset(coverUrl.value);
     const avatar = profile.value.avatar;
     const qrCode = config.value.qrCodeUrl ? asset(config.value.qrCodeUrl) : "";
-    const [coverInfo, avatarInfo, qrInfo] = await Promise.all([
+    const [coverInfo, avatarInfo, qrInfo, coverImage, avatarImage, qrImage] = await Promise.all([
       imageInfo(cover),
       imageInfo(avatar),
-      qrCode ? imageInfo(qrCode).catch(() => null) : Promise.resolve(null)
+      qrCode ? imageInfo(qrCode).catch(() => null) : Promise.resolve(null),
+      loadCanvasImage(canvas, cover),
+      loadCanvasImage(canvas, avatar),
+      qrCode ? loadCanvasImage(canvas, qrCode).catch(() => null) : Promise.resolve(null)
     ]);
-    const context = uni.createCanvasContext(SHARE_CANVAS_ID, componentInstance?.proxy);
-    drawCoverImage(context, cover, coverInfo, 0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
+    stage = "canvas-draw";
+    drawCoverImage(context, coverImage, coverInfo, 0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
 
     const overlay = context.createLinearGradient(0, 0, 0, SHARE_CARD_HEIGHT);
     overlay.addColorStop(0, "rgba(4,12,31,0.16)");
     overlay.addColorStop(0.48, "rgba(4,12,31,0.55)");
     overlay.addColorStop(1, "rgba(4,12,31,0.94)");
-    context.setFillStyle(overlay);
+    context.fillStyle = overlay;
     context.fillRect(0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
 
-    context.setFillStyle("rgba(255,255,255,0.92)");
-    context.setFontSize(18);
+    context.fillStyle = "rgba(255,255,255,0.92)";
+    context.font = "18px sans-serif";
     context.fillText(fitCanvasText(context, companyName.value, 444), 28, 38);
 
     context.save();
     context.beginPath();
     context.arc(72, 124, 45, 0, Math.PI * 2);
     context.clip();
-    drawCoverImage(context, avatar, avatarInfo, 27, 79, 90, 90);
+    drawCoverImage(context, avatarImage, avatarInfo, 27, 79, 90, 90);
     context.restore();
-    context.setStrokeStyle("rgba(255,255,255,0.9)");
-    context.setLineWidth(3);
+    context.strokeStyle = "rgba(255,255,255,0.9)";
+    context.lineWidth = 3;
     context.beginPath();
     context.arc(72, 124, 46, 0, Math.PI * 2);
     context.stroke();
 
-    context.setFillStyle("#ffffff");
-    context.setFontSize(32);
+    context.fillStyle = "#ffffff";
+    context.font = "32px sans-serif";
     context.fillText(fitCanvasText(context, profile.value.name, 338), 136, 120);
-    context.setFillStyle("#35d889");
-    context.setFontSize(16);
+    context.fillStyle = "#35d889";
+    context.font = "16px sans-serif";
     context.fillText("在线", 136, 148);
-    context.setFillStyle("rgba(255,255,255,0.9)");
-    context.setFontSize(18);
+    context.fillStyle = "rgba(255,255,255,0.9)";
+    context.font = "18px sans-serif";
     context.fillText(fitCanvasText(context, `${profile.value.title} · ${companyName.value}`, 290), 184, 148);
 
     roundedRect(context, 26, 224, 448, 134, 12);
-    context.setFillStyle("rgba(7,16,34,0.62)");
+    context.fillStyle = "rgba(7,16,34,0.62)";
     context.fill();
-    context.setStrokeStyle("rgba(255,255,255,0.25)");
-    context.setLineWidth(1);
+    context.strokeStyle = "rgba(255,255,255,0.25)";
+    context.lineWidth = 1;
     context.stroke();
     context.beginPath();
     context.moveTo(26, 291);
@@ -581,23 +621,32 @@ async function prepareShareCard() {
     context.lineTo(250, 358);
     context.stroke();
 
-    context.setFillStyle("#ffffff");
-    context.setFontSize(15);
+    context.fillStyle = "#ffffff";
+    context.font = "15px sans-serif";
     context.fillText(fitCanvasText(context, cleanWebsite.value ? `官网  ${cleanWebsite.value}` : "", 194), 44, 265);
     context.fillText(fitCanvasText(context, config.value.address ? `地址  ${config.value.address}` : "", 194), 44, 332);
     context.fillText(fitCanvasText(context, config.value.email ? `邮箱  ${config.value.email}` : "", qrInfo ? 148 : 194), 268, 265);
     context.fillText(fitCanvasText(context, config.value.phone ? `电话  ${config.value.phone}` : "", qrInfo ? 148 : 194), 268, 332);
-    if (qrInfo) {
+    if (qrInfo && qrImage) {
       roundedRect(context, 422, 300, 45, 45, 4);
-      context.setFillStyle("#ffffff");
+      context.fillStyle = "#ffffff";
       context.fill();
-      context.drawImage(qrCode, 426, 304, 37, 37);
+      context.drawImage(qrImage, 426, 304, 37, 37);
     }
 
-    await new Promise((resolve) => context.draw(false, resolve));
-    shareCardImage.value = await canvasToShareImage();
-  } catch {
+    stage = "canvas-flush";
+    await flushShareCanvas(canvas);
+    stage = "canvas-export";
+    shareCardImage.value = await canvasToShareImage(canvas);
+  } catch (error) {
     shareCardImage.value = "";
+    console.warn("[share-card] generation failed", {
+      stage,
+      code: String(error?.message || "SHARE_CARD_GENERATION_FAILED").slice(0, 96),
+      platform: String(uni.getSystemInfoSync?.()?.platform || "unknown")
+    });
+  } finally {
+    uni.showShareMenu?.({ menus: ["shareAppMessage", "shareTimeline"] });
   }
   // #endif
 }

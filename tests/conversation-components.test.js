@@ -107,8 +107,15 @@ test("miniapp opens on a workspace roster and navigates to independently shareab
   assert.match(cardSource, /onShareAppMessage\(\(\) =>/);
   assert.match(cardSource, /onShareTimeline\(\(\) =>/);
   assert.match(cardSource, /path: slug \? `\/pages\/card\/index\?slug=\$\{encodeURIComponent\(slug\)\}`/);
-  assert.match(cardSource, /canvas-id="share-card-canvas"/);
+  assert.match(cardSource, /canvas-id="share-card-canvas" type="2d"/);
   assert.match(cardSource, /async function prepareShareCard\(\)/);
+  assert.match(cardSource, /createSelectorQuery\(\)\.in\(componentInstance\?\.proxy\)/);
+  assert.match(cardSource, /canvas\.getContext\("2d"\)/);
+  assert.match(cardSource, /loadCanvasImage\(canvas, avatar\)/);
+  assert.match(cardSource, /uni\.hideShareMenu\?\.\(\)/);
+  assert.match(cardSource, /uni\.showShareMenu\?\.\(\{ menus: \["shareAppMessage", "shareTimeline"\] \}\)/);
+  assert.doesNotMatch(cardSource, /createCanvasContext\(/);
+  assert.match(cardSource, /canvasToTempFilePath\(\{\s+canvas,/);
   assert.match(cardSource, /destWidth: 1000/);
   assert.match(cardSource, /shareCardImage\.value \? \{ imageUrl: shareCardImage\.value \}/);
   assert.doesNotMatch(cardSource, /imageUrl: profile\.value\.avatar/);
