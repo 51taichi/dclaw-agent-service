@@ -1158,7 +1158,7 @@ async function setCompanyVoiceInputMode() {
 .face { position: absolute; inset: 0; display: flex; flex-direction: column; background: #f5f6f8; opacity: 1; transform: rotateY(0); transition: opacity .22s ease, transform .35s ease; }
 .face.hidden { z-index: -1; opacity: 0; pointer-events: none; transform: rotateY(180deg); }
 .center-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24rpx; height: 100%; color: #687386; font-size: 26rpx; }
-.loading-state { padding: 40rpx; box-sizing: border-box; }
+.loading-state { padding: 40rpx; background: #eef1f5; box-sizing: border-box; }
 .workspace-loading-animation { width: 280rpx; height: 280rpx; }
 .default-loading-animation { display: flex; align-items: center; justify-content: center; gap: 16rpx; width: 280rpx; height: 160rpx; }
 .default-loading-animation view { width: 18rpx; height: 18rpx; border-radius: 50%; background: #3864f4; animation: default-loading-pulse 1.1s ease-in-out infinite; }
