@@ -1,6 +1,10 @@
 <template>
   <view class="page-shell">
-    <view v-if="loading" class="center-state"><text>正在加载名片...</text></view>
+    <view v-if="loading" class="center-state loading-state">
+      <image v-if="loadingAnimationSrc" class="workspace-loading-animation" :src="loadingAnimationSrc" mode="aspectFit" />
+      <view v-else class="default-loading-animation" aria-hidden="true"><view></view><view></view><view></view></view>
+      <text>正在加载名片...</text>
+    </view>
     <view v-else-if="error" class="center-state error-state"><text>{{ error }}</text><button class="retry-button" @tap="loadChannel">重新加载</button></view>
 
     <view v-else class="card-stage" :style="cardStageStyle">
@@ -8,9 +12,6 @@
         <view class="hero" :class="{ compact: !heroExpanded }">
           <image class="hero-cover" :src="asset(coverUrl)" mode="aspectFill" />
           <view class="hero-shade"></view>
-          <!-- #ifndef MP-WEIXIN -->
-          <view class="miniapp-chrome"><button class="back-button" aria-label="返回名片首页" @tap="goBack"><text>‹</text><text class="back-button-label">返回</text></button></view>
-          <!-- #endif -->
           <view class="identity">
             <button class="profile-avatar-trigger" aria-label="放大头像" @tap="avatarOpen = true"><image class="profile-avatar" :src="profile.avatar" mode="aspectFill" /></button>
             <view class="identity-copy"><view class="name-row"><text>{{ profile.name }}</text><text class="online">在线</text></view><text class="identity-meta">{{ profile.title }} · {{ companyName }}</text></view>
@@ -20,7 +21,7 @@
             <view class="identity-copy"><view class="name-row"><text>{{ profile.name }}</text><text class="online">在线</text></view><text class="identity-meta">{{ profile.title }} · {{ companyName }}</text></view>
           </view>
           <view class="contact-panel">
-            <view class="contact-row first-row"><view v-if="config.website" class="contact"><AppIcon name="link" tone="white" :size="15" /><text class="contact-value">{{ cleanWebsite }}</text></view><view v-if="config.email" class="contact"><AppIcon name="mail" tone="white" :size="15" /><text class="contact-value">{{ config.email }}</text></view></view>
+            <view class="contact-row first-row"><button v-if="config.website" class="contact contact-link" aria-label="打开公司官网" hover-class="contact-link-active" @tap="openWebsite"><AppIcon name="globe" tone="white" :size="15" /><view class="website-link-copy"><text class="contact-value">{{ cleanWebsite }}</text></view><text class="website-link-arrow">›</text></button><view v-if="config.email" class="contact"><AppIcon name="mail" tone="white" :size="15" /><text class="contact-value">{{ config.email }}</text></view></view>
             <view class="contact-row second-row"><view v-if="config.address" class="contact"><AppIcon name="map-pin" tone="white" :size="15" /><text class="contact-value">{{ config.address }}</text></view><view v-if="config.phone" class="contact"><AppIcon name="phone" tone="white" :size="15" /><text class="contact-value">{{ config.phone }}</text></view><button v-if="config.qrCodeUrl" class="qr-button" aria-label="放大联系二维码" @tap="openQr"><image class="qr-image" :src="asset(config.qrCodeUrl)" mode="aspectFit" /></button></view>
           </view>
           <button class="hero-toggle" :aria-label="heroExpanded ? '收起名片' : '展开名片'" @tap="heroExpanded = !heroExpanded"><text class="toggle-chevron" :class="{ down: !heroExpanded }"></text></button>
@@ -90,9 +91,6 @@
           <view class="assistant-content">
             <view class="assistant-scene">
               <view class="scene-overlay">
-                <!-- #ifndef MP-WEIXIN -->
-                <view class="miniapp-chrome"><button class="back-button" aria-label="返回个人名片" @tap="face = 'front'"><text>‹</text><text class="back-button-label">返回</text></button></view>
-                <!-- #endif -->
                 <text class="scene-brand">{{ assistant.brand }}</text>
                 <view class="speech"><text>{{ assistant.greeting }}</text></view>
                 <view class="topic-cloud"><button v-for="topic in assistant.topics" :key="topic" class="topic-button" @tap="sendCompanyText(topic)"><text class="topic-label">{{ topic }}</text><text class="topic-arrow">›</text></button></view>
@@ -113,7 +111,18 @@
         </scroll-view>
         <button v-if="!companyAtBottom && companyMessages.length" class="jump-latest-button back-jump-latest" aria-label="回到最新消息" @tap="jumpToConversationBottom('back')"><AppIcon name="chevron-down" tone="blue" :size="20" /></button>
 
-        <view v-if="voiceEnabled" class="voice-dock"><button class="voice-button" :class="{ active: recording && recordingFace === 'back' }" @touchstart.prevent="startRecording" @touchmove.stop.prevent="moveRecording" @touchend.prevent="finishRecording(false)" @touchcancel.prevent="finishRecording(true)" @mousedown.prevent="startRecording" @mouseup.prevent="finishRecording(false)" @mouseleave="finishRecording(true)"><AppIcon name="mic" tone="white" :size="20" /><text>{{ recording && recordingFace === 'back' ? (recordingCanceled ? '松开取消' : '松开发送，上滑取消') : assistant.voiceLabel }}</text><AppIcon name="keyboard" tone="white" :size="20" /></button><text class="voice-hint" role="note">本服务为AI生成内容，结果仅供参考</text></view>
+        <view class="voice-dock">
+          <view v-if="backInputMode === 'voice' && voiceEnabled" class="back-voice-shell">
+            <button class="back-voice-record" :class="{ active: recording && recordingFace === 'back' }" @touchstart.prevent="startRecording" @touchmove.stop.prevent="moveRecording" @touchend.prevent="finishRecording(false)" @touchcancel.prevent="finishRecording(true)" @mousedown.prevent="startRecording" @mouseup.prevent="finishRecording(false)" @mouseleave="finishRecording(true)"><AppIcon name="mic" tone="white" :size="20" /><text>{{ recording && recordingFace === 'back' ? (recordingCanceled ? '松开取消' : '松开发送，上滑取消') : assistant.voiceLabel }}</text></button>
+            <button class="back-mode-button is-voice" aria-label="切换文字输入" @tap="setCompanyTextInputMode"><AppIcon name="keyboard" tone="white" :size="20" /></button>
+          </view>
+          <view v-else class="back-text-shell" :class="{ 'has-text': companyInput.trim() }">
+            <input class="back-message-input" v-model="companyInput" confirm-type="send" placeholder="发消息..." @confirm="sendCompanyText(companyInput, { clearInput: true })" />
+            <button v-if="companyInput.trim()" class="back-send-button" aria-label="发送消息" @tap="sendCompanyText(companyInput, { clearInput: true })"><AppIcon name="send" tone="white" :size="20" /></button>
+            <button v-else-if="voiceEnabled" class="back-mode-button" aria-label="切换语音输入" @tap="setCompanyVoiceInputMode"><AppIcon name="mic" tone="dark" :size="20" /></button>
+          </view>
+          <text class="voice-hint" role="note">本服务为AI生成内容，结果仅供参考</text>
+        </view>
       </view>
 
       <button class="face-switch" :style="faceSwitchStyle" :aria-label="face === 'front' ? `查看${companyName}公司名片` : `返回${profile.name}的名片`" @tap="toggleFace" @touchstart="startFaceDrag" @touchmove.stop.prevent="moveFaceDrag" @touchend="endFaceDrag"><text class="switch-label">{{ face === 'front' ? assistant.name : profile.name }}</text><image class="switch-avatar" :src="face === 'front' ? assistant.avatar : profile.avatar" mode="aspectFill" /><view class="switch-badge"><AppIcon name="rotate" tone="white" :size="11" /></view></button>
@@ -124,11 +133,11 @@
         <view class="wechat-login-panel">
           <button v-if="wechatProfileStep === 'profile'" class="wechat-avatar-picker" open-type="chooseAvatar" aria-label="选择微信头像" @chooseavatar="chooseWechatAvatar"><image class="wechat-login-avatar" :src="wechatAvatarDraft || profile.avatar" mode="aspectFill" /><text>选择头像</text></button>
           <image v-else class="wechat-login-avatar" :src="profile.avatar" mode="aspectFill" />
-          <text class="wechat-login-title">{{ wechatProfileStep === 'profile' ? '确认微信资料' : `欢迎查看${profile.name}的名片` }}</text>
-          <text class="wechat-login-copy">{{ wechatProfileStep === 'profile' ? '请选择头像并确认用于本次会话的微信昵称' : '登录后将在会话中显示你确认的微信昵称' }}</text>
+          <text class="wechat-login-title">{{ wechatProfileStep === 'profile' ? '确认微信资料' : '发送前需要微信授权' }}</text>
+          <text class="wechat-login-copy">{{ wechatProfileStep === 'profile' ? '请选择头像并确认用于本次会话的微信昵称' : '授权后可发送消息并同步会话记录，浏览名片无需授权' }}</text>
           <input v-if="wechatProfileStep === 'profile'" class="wechat-nickname-input" v-model="wechatNicknameDraft" type="nickname" maxlength="32" placeholder="微信昵称" confirm-type="done" @confirm="saveWechatProfile" />
           <button v-if="wechatProfileStep === 'login'" class="wechat-login-primary" :loading="wechatLoginPending" :disabled="wechatLoginPending" @tap="authorizeWechatProfile">微信登录</button>
-          <button v-else class="wechat-login-primary" :loading="wechatLoginPending" :disabled="wechatLoginPending || !wechatNicknameDraft.trim()" @tap="saveWechatProfile">进入名片</button>
+          <button v-else class="wechat-login-primary" :loading="wechatLoginPending" :disabled="wechatLoginPending || !wechatNicknameDraft.trim()" @tap="saveWechatProfile">确认并发送</button>
           <button class="wechat-login-secondary" :disabled="wechatLoginPending" @tap="skipWechatLogin">暂不授权</button>
         </view>
       </view>
@@ -164,13 +173,16 @@ const componentInstance = getCurrentInstance();
 const options = reactive({ slug: "", deployment: "" });
 const data = ref(null);
 const loading = ref(true);
+const loadingAnimationUrl = ref("");
 const error = ref("");
 const face = ref("front");
 const heroExpanded = ref(true);
 const qrOpen = ref(false);
 const avatarOpen = ref(false);
 const frontInput = ref("");
+const companyInput = ref("");
 const inputMode = ref("text");
+const backInputMode = ref("voice");
 const frontMessages = ref([]);
 const companyMessages = ref([]);
 const frontHistoryState = reactive({ hasMore: false, before: null, loading: false });
@@ -192,7 +204,6 @@ const requestingRecordPermission = ref(false);
 const WECHAT_PROFILE_STORAGE_KEY = "dclaw:uni:wechat-profile";
 const WECHAT_SESSION_STORAGE_KEY = "dclaw:uni:wechat-session";
 const WECHAT_VISITOR_STORAGE_KEY = "dclaw:uni:wechat-visitor";
-const WECHAT_LOGIN_SKIPPED_KEY = "dclaw:uni:wechat-login-skipped";
 const storedWechatProfile = uni.getStorageSync(WECHAT_PROFILE_STORAGE_KEY) || {};
 const storedWechatVisitorId = String(uni.getStorageSync(WECHAT_VISITOR_STORAGE_KEY) || "").trim();
 const wechatNickname = ref(String(storedWechatProfile.nickName || "").trim());
@@ -219,6 +230,7 @@ let outboxReady = Promise.resolve(null);
 let companyOutboxReady = Promise.resolve(null);
 let frontLastScrollTop = 0;
 let companyLastScrollTop = 0;
+let pendingWechatInteraction = null;
 
 const channel = computed(() => data.value?.channel?.config || {});
 const config = computed(() => data.value?.deployment?.config || {});
@@ -229,6 +241,7 @@ const profile = computed(() => ({
   avatar: asset(config.value.avatarUrl || data.value?.person?.avatarUrl || data.value?.deployment?.avatarUrl || DEFAULTS.avatar)
 }));
 const cleanWebsite = computed(() => String(config.value.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""));
+const loadingAnimationSrc = computed(() => resolveAssetUrl(loadingAnimationUrl.value));
 const coverUrl = computed(() => config.value.coverUrl || channel.value.coverUrl || DEFAULTS.cover);
 const navigationMetrics = readNavigationMetrics();
 const cardStageStyle = `--status-bar-height:${navigationMetrics.statusBarHeight}px;--nav-top:${navigationMetrics.navTop}px;--hero-content-top:${navigationMetrics.contentTop}px;`;
@@ -262,9 +275,9 @@ onLoad((query = {}) => {
     uni.reLaunch({ url: "/pages/home/index" });
     return;
   }
+  loadingAnimationUrl.value = String(uni.getStorageSync(loadingAnimationCacheKey()) || "");
   // #ifdef MP-WEIXIN
   uni.hideShareMenu?.();
-  wechatLoginVisible.value = !wechatNickname.value && uni.getStorageSync(WECHAT_LOGIN_SKIPPED_KEY) !== true;
   // #endif
   initializeCard();
 });
@@ -310,20 +323,35 @@ function readNavigationMetrics() {
 }
 function message(type, payload = {}) { return { id: createId(), type, ...payload }; }
 function conversationDisplayName(company) { return wechatNickname.value || (company ? "公司名片访客" : "名片访客"); }
-function goBack() {
-  const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
-  if (pages.length > 1) uni.navigateBack();
-  else uni.reLaunch({ url: "/pages/home/index" });
-}
 
 function persistWechatProfile(nickName, avatarUrl = "") {
   const normalizedName = String(nickName || "").trim().slice(0, 32);
   if (!normalizedName) return false;
   uni.setStorageSync(WECHAT_PROFILE_STORAGE_KEY, { nickName: normalizedName, avatarUrl: String(avatarUrl || "") });
-  uni.removeStorageSync(WECHAT_LOGIN_SKIPPED_KEY);
   wechatNickname.value = normalizedName;
   wechatLoginVisible.value = false;
   return true;
+}
+
+function requireWechatInteractionAuthorization(action) {
+  // #ifdef MP-WEIXIN
+  if (!wechatNickname.value) {
+    pendingWechatInteraction = action;
+    wechatProfileStep.value = "login";
+    wechatLoginVisible.value = true;
+    return false;
+  }
+  // #endif
+  return true;
+}
+
+function resumeWechatInteraction() {
+  if (!wechatNickname.value || !pendingWechatInteraction) return;
+  const action = pendingWechatInteraction;
+  pendingWechatInteraction = null;
+  Promise.resolve().then(action).catch((interactionError) => {
+    showToast(localizedErrorMessage(interactionError, "操作失败，请重试"));
+  });
 }
 
 function requestWechatLogin() {
@@ -377,10 +405,30 @@ async function restoreWechatIdentity() {
 }
 
 async function initializeCard() {
+  void loadLoadingPresentation();
   // #ifdef MP-WEIXIN
   await restoreWechatIdentity();
   // #endif
   await loadChannel();
+}
+
+function loadingAnimationCacheKey() {
+  return `dclaw:loading-animation:${options.slug || options.deployment || "default"}`;
+}
+
+function syncLoadingAnimation(value) {
+  const url = String(value || "").trim();
+  loadingAnimationUrl.value = url;
+  if (url) uni.setStorageSync(loadingAnimationCacheKey(), url);
+  else uni.removeStorageSync(loadingAnimationCacheKey());
+}
+
+async function loadLoadingPresentation() {
+  if (!options.slug) return;
+  try {
+    const presentation = await request(`/api/public/channels/${encodeURIComponent(options.slug)}/loading`);
+    syncLoadingAnimation(presentation?.loadingAnimationUrl);
+  } catch { /* The full channel request still provides the loading presentation. */ }
 }
 
 async function authorizeWechatProfile() {
@@ -388,6 +436,7 @@ async function authorizeWechatProfile() {
   wechatLoginPending.value = true;
   try {
     await establishWechatSession({ requestProfile: true });
+    resumeWechatInteraction();
   } catch (loginError) {
     showToast(localizedErrorMessage(loginError, "微信登录失败，请重试"));
   } finally {
@@ -425,6 +474,7 @@ async function saveWechatProfile() {
     });
     wechatAvatarDraft.value = saved.profile?.avatarUrl || avatarUrl;
     persistWechatProfile(saved.profile?.nickName || nickName, wechatAvatarDraft.value);
+    resumeWechatInteraction();
   } catch (profileError) {
     showToast(localizedErrorMessage(profileError, "微信资料保存失败"));
   } finally {
@@ -434,7 +484,7 @@ async function saveWechatProfile() {
 
 function skipWechatLogin() {
   if (wechatLoginPending.value) return;
-  uni.setStorageSync(WECHAT_LOGIN_SKIPPED_KEY, true);
+  pendingWechatInteraction = null;
   wechatLoginVisible.value = false;
 }
 
@@ -657,6 +707,7 @@ async function loadChannel() {
   try {
     const endpoint = options.deployment ? `/api/admin/deployments/${encodeURIComponent(options.deployment)}/preview` : `/api/public/channels/${encodeURIComponent(options.slug)}`;
     data.value = await request(endpoint);
+    syncLoadingAnimation(data.value?.workspace?.loadingAnimationUrl || data.value?.workspace?.companyContext?.loadingAnimationUrl);
     // #ifdef MP-WEIXIN
     rememberMiniappCard(sharePublicSlug());
     // #endif
@@ -896,6 +947,7 @@ async function deliver({ text, type = "text", attachments = [] }, surface = "fro
 async function sendFrontText(raw, { displayText = "" } = {}) {
   const text = String(raw || "").trim();
   if (!text) return;
+  if (!requireWechatInteractionAuthorization(() => sendFrontText(text, { displayText }))) return;
   frontInput.value = "";
   heroExpanded.value = false;
   frontMessages.value.push(message("message", { role: "customer", content: displayText || text }));
@@ -907,9 +959,11 @@ async function sendFrontText(raw, { displayText = "" } = {}) {
   scrollConversation(frontScrollTarget, "front-bottom");
 }
 
-async function sendCompanyText(raw, { displayText = "" } = {}) {
+async function sendCompanyText(raw, { displayText = "", clearInput = false } = {}) {
   const text = String(raw || "").trim();
   if (!text) return;
+  if (!requireWechatInteractionAuthorization(() => sendCompanyText(text, { displayText, clearInput }))) return;
+  if (clearInput) companyInput.value = "";
   companyMessages.value.push(message("message", { role: "customer", content: displayText || text }));
   scrollConversation(backScrollTarget, "back-bottom");
   try {
@@ -920,6 +974,7 @@ async function sendCompanyText(raw, { displayText = "" } = {}) {
 }
 
 function submitChoice(target, payload) {
+  if (!requireWechatInteractionAuthorization(() => submitChoice(target, payload))) return;
   payload.item.selectedValues = payload.values;
   payload.item.submitted = true;
   const answer = payload.labels.join("、");
@@ -927,8 +982,16 @@ function submitChoice(target, payload) {
 }
 function submitFrontChoice(payload) { submitChoice(frontMessages, payload); }
 function submitCompanyChoice(payload) { submitChoice(companyMessages, payload); }
-function submitFrontLead(payload) { payload.item.submitted = true; sendFrontText(`客户已同意后续联系；姓名：${payload.name}；联系方式：${payload.contact}`, { displayText: "已提交联系信息" }); }
-function submitCompanyLead(payload) { payload.item.submitted = true; sendCompanyText(`客户已同意后续联系；姓名：${payload.name}；联系方式：${payload.contact}`, { displayText: "已提交联系信息" }); }
+function submitFrontLead(payload) {
+  if (!requireWechatInteractionAuthorization(() => submitFrontLead(payload))) return;
+  payload.item.submitted = true;
+  sendFrontText(`客户已同意后续联系；姓名：${payload.name}；联系方式：${payload.contact}`, { displayText: "已提交联系信息" });
+}
+function submitCompanyLead(payload) {
+  if (!requireWechatInteractionAuthorization(() => submitCompanyLead(payload))) return;
+  payload.item.submitted = true;
+  sendCompanyText(`客户已同意后续联系；姓名：${payload.name}；联系方式：${payload.contact}`, { displayText: "已提交联系信息" });
+}
 
 async function handleAction(action, item) {
   if (action === "copy") { await copyText(item.content); return; }
@@ -942,6 +1005,13 @@ async function handleAction(action, item) {
 }
 
 function openQr() { if (config.value.qrCodeUrl) qrOpen.value = true; }
+function openWebsite() {
+  const rawWebsite = String(config.value.website || "").trim();
+  if (!rawWebsite) return;
+  const url = /^https?:\/\//i.test(rawWebsite) ? rawWebsite : `https://${rawWebsite}`;
+  if (!/^https:\/\/[^\s]+$/i.test(url)) return showToast("官网需要配置有效的 HTTPS 地址");
+  uni.navigateTo({ url: `/pages/webview/index?url=${encodeURIComponent(url)}` });
+}
 function openResource(url) { if (url) showToast("资料打开能力将在发布环境接入"); }
 function openMoreActions() {
   uni.showActionSheet({
@@ -1027,6 +1097,7 @@ async function startRecording(event) {
   if (eventType === "touchstart") lastTouchStartedAt = Date.now();
   if (eventType === "mousedown" && Date.now() - lastTouchStartedAt < 700) return;
   if (recording.value) return;
+  if (!requireWechatInteractionAuthorization(() => showToast("授权成功，请重新按住说话"))) return;
   if (!recordPermissionGranted.value) {
     const granted = await prepareRecordPermission(true);
     if (granted) showToast("麦克风已开启，请重新按住说话");
@@ -1063,6 +1134,20 @@ function setTextInputMode() {
   inputMode.value = "text";
 }
 
+function setCompanyTextInputMode() {
+  if (recording.value) finishRecording(true);
+  backInputMode.value = "text";
+}
+
+async function setCompanyVoiceInputMode() {
+  backInputMode.value = "voice";
+  const granted = await prepareRecordPermission(true);
+  if (!granted) {
+    backInputMode.value = "text";
+    showToast("请开启麦克风权限后使用语音输入");
+  }
+}
+
 </script>
 
 <style scoped>
@@ -1073,16 +1158,19 @@ function setTextInputMode() {
 .face { position: absolute; inset: 0; display: flex; flex-direction: column; background: #f5f6f8; opacity: 1; transform: rotateY(0); transition: opacity .22s ease, transform .35s ease; }
 .face.hidden { z-index: -1; opacity: 0; pointer-events: none; transform: rotateY(180deg); }
 .center-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24rpx; height: 100%; color: #687386; font-size: 26rpx; }
+.loading-state { padding: 40rpx; box-sizing: border-box; }
+.workspace-loading-animation { width: 280rpx; height: 280rpx; }
+.default-loading-animation { display: flex; align-items: center; justify-content: center; gap: 16rpx; width: 280rpx; height: 160rpx; }
+.default-loading-animation view { width: 18rpx; height: 18rpx; border-radius: 50%; background: #3864f4; animation: default-loading-pulse 1.1s ease-in-out infinite; }
+.default-loading-animation view:nth-child(2) { animation-delay: .14s; }
+.default-loading-animation view:nth-child(3) { animation-delay: .28s; }
+@keyframes default-loading-pulse { 0%, 60%, 100% { opacity: .28; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-12rpx); } }
 .retry-button { width: auto; padding: 8rpx 24rpx; background: #3864f4; color: #fff; font-size: 24rpx; }
 .hero { position: relative; flex: 0 0 510rpx; padding: var(--hero-content-top, 122rpx) 34rpx 30rpx; overflow: hidden; background-color: #101827; color: #fff; box-sizing: border-box; transition: flex-basis .24s ease, padding .24s ease; }
 .hero-cover, .hero-shade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .hero-cover { z-index: 0; }
 .hero-shade { z-index: 1; background: linear-gradient(180deg,rgba(4,12,31,.1),rgba(4,12,31,.88)); }
 .hero::before { position: absolute; z-index: 2; right: 0; bottom: 18rpx; left: 0; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,.84) 0 calc(50% - 42rpx), transparent calc(50% - 42rpx) calc(50% + 42rpx), rgba(255,255,255,.84) calc(50% + 42rpx)); content: ""; pointer-events: none; }
-.miniapp-chrome { position: absolute; top: var(--nav-top, 12rpx); right: 22rpx; left: 22rpx; z-index: 3; display: flex; align-items: center; justify-content: space-between; color: #fff; font-size: 24rpx; }
-.back-button { display: flex; align-items: center; justify-content: center; gap: 6rpx; width: 132rpx; height: 72rpx; margin: 0; padding: 0; border: 2rpx solid rgba(255,255,255,.62); border-radius: 36rpx; background: rgba(9,19,38,.56); color: #fff; box-shadow: 0 10rpx 32rpx rgba(4,10,24,.22); font-size: 58rpx; font-weight: 300; line-height: 1; }
-.back-button::after { border: 0; }
-.back-button-label { font-size: 24rpx; font-weight: 700; }
 .identity { position: relative; z-index: 2; display: flex; align-items: center; gap: 22rpx; margin-top: 10rpx; }
 .compact-identity { position: absolute; z-index: 2; right: 90rpx; bottom: 54rpx; left: 32rpx; display: flex; align-items: center; gap: 18rpx; opacity: 0; pointer-events: none; transform: translateY(12rpx); transition: opacity .18s ease, transform .18s ease; }
 .compact-avatar { width: 84rpx; height: 84rpx; border: 4rpx solid rgba(255,255,255,.82); border-radius: 50%; background: #fff; }
@@ -1098,6 +1186,12 @@ function setTextInputMode() {
 .contact-row.first-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .contact-row.first-row { border-bottom: 1rpx solid rgba(255,255,255,.2); }
 .contact { display: flex; align-items: center; gap: 10rpx; min-width: 0; padding: 0 12rpx; border-right: 1rpx solid rgba(255,255,255,.2); font-size: 19rpx; }
+.contact-link { width: 100%; height: 62rpx; margin: 0; border-radius: 0; background: rgba(255,255,255,.08); color: inherit; line-height: normal; text-align: left; transition: background-color 140ms ease; }
+.contact-link::after { border: 0; }
+.contact-link-active { background: rgba(255,255,255,.2); }
+.website-link-copy { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; overflow: hidden; }
+.contact-link .contact-value { display: block; max-width: 100%; overflow: hidden; color: #fff; font-weight: 700; text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: #fff; text-decoration-thickness: 1px; text-underline-offset: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.website-link-arrow { flex: 0 0 auto; margin-left: auto; color: #fff; font-size: 34rpx; font-weight: 300; line-height: 1; }
 .contact-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-icon { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28rpx; height: 28rpx; border: 1rpx solid rgba(255,255,255,.8); border-radius: 50%; font-size: 14rpx; }
 .qr-button { display: flex; align-items: center; justify-content: center; width: 58rpx; height: 62rpx; margin: 0; padding: 8rpx; border-left: 1rpx solid rgba(255,255,255,.2); border-radius: 0; background: transparent; }
@@ -1168,7 +1262,14 @@ function setTextInputMode() {
 .shortcut-button { display: flex; flex: 1 1 0; align-items: center; justify-content: space-between; width: 100%; min-height: 58rpx; margin: 0; padding: 6rpx 18rpx; border-top: 1rpx solid #eef1f5; border-radius: 0; background: transparent; color: #28344b; font-size: 20rpx; line-height: 46rpx; text-align: left; }
 .company-conversation { background: #f5f6f8; }
 .voice-dock { position: relative; z-index: 3; flex: 0 0 auto; padding: 12rpx 24rpx calc(26rpx + env(safe-area-inset-bottom)); background: rgba(255,255,255,.72); text-align: center; backdrop-filter: blur(18rpx); -webkit-backdrop-filter: blur(18rpx); }
-.voice-button { display: grid; grid-template-columns: 44rpx minmax(0,1fr) 44rpx; align-items: center; width: 100%; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: 44rpx; background: linear-gradient(90deg,#1766da,#193cc9); color: #fff; font-size: 25rpx; font-weight: 700; line-height: 88rpx; }
+.back-voice-shell { display: grid; grid-template-columns: minmax(0,1fr) 88rpx; min-height: 88rpx; overflow: hidden; border-radius: 44rpx; background: linear-gradient(90deg,#1766da,#193cc9); box-shadow: 0 10rpx 34rpx rgba(20,67,172,.22); }
+.back-voice-record { display: grid; grid-template-columns: 44rpx minmax(0,1fr); align-items: center; min-width: 0; min-height: 88rpx; margin: 0; padding: 0 8rpx 0 28rpx; border: 0; border-radius: 44rpx 0 0 44rpx; background: transparent; color: #fff; font-size: 25rpx; font-weight: 700; line-height: 88rpx; }
+.back-voice-record.active { background: rgba(255,255,255,.12); }
+.back-mode-button { display: flex; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.back-mode-button.is-voice { align-self: center; width: 88rpx; height: 52rpx; border-left: 1rpx solid rgba(255,255,255,.26); border-radius: 0; }
+.back-text-shell { display: grid; grid-template-columns: minmax(0,1fr) 72rpx; align-items: center; min-height: 88rpx; padding: 0 12rpx 0 24rpx; border: 1rpx solid rgba(74,102,148,.18); border-radius: 44rpx; background: rgba(255,255,255,.94); box-shadow: 0 10rpx 34rpx rgba(23,48,88,.16); box-sizing: border-box; }
+.back-message-input { min-width: 0; height: 72rpx; padding: 0 8rpx; border: 0; background: transparent; color: #202734; font-size: 26rpx; text-align: left; }
+.back-send-button { display: flex; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #1478f2; }
 .voice-hint { display: block; margin-top: 10rpx; color: rgba(48,60,84,.78); font-size: 17rpx; font-weight: 600; text-shadow: 0 2rpx 4rpx rgba(255,255,255,.86); }
 .face-switch { position: absolute; z-index: 30; right: 24rpx; display: flex; align-items: center; width: 108rpx; height: 108rpx; margin: 0; padding: 6rpx; overflow: visible; border: 4rpx solid rgba(255,255,255,.92); border-radius: 50%; background: #fff; box-shadow: 0 18rpx 48rpx rgba(10,21,44,.28); touch-action: none; }
 .switch-label { position: absolute; bottom: calc(100% - 4rpx); left: 50%; min-width: 58rpx; max-width: 180rpx; padding: 7rpx 14rpx; overflow: hidden; border: 4rpx solid #fff; border-radius: 24rpx; background: #1478f2; color: #fff; box-shadow: 0 8rpx 22rpx rgba(10,21,44,.2); font-size: 22rpx; font-weight: 800; line-height: 28rpx; text-align: center; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); }
@@ -1191,9 +1292,6 @@ function setTextInputMode() {
   .card-stage { width: 420px; height: 760px; margin: 18px auto; border: 1px solid #cfd5e0; border-radius: 8px; box-shadow: 0 16px 40px rgba(28,38,65,.18); }
   .hero { flex-basis: 266px; padding: 66px 20px 28px; }
   .hero::before { bottom: 16px; background: linear-gradient(90deg, rgba(255,255,255,.84) 0 calc(50% - 23px), transparent calc(50% - 23px) calc(50% + 23px), rgba(255,255,255,.84) calc(50% + 23px)); }
-  .miniapp-chrome { top: 14px; right: 14px; left: 14px; font-size: 12px; }
-  .back-button { gap: 3px; width: 66px; height: 36px; border-width: 1px; border-radius: 18px; font-size: 29px; }
-  .back-button-label { font-size: 12px; }
   .identity { gap: 12px; margin-top: 0; }
   .profile-avatar { width: 64px; height: 64px; border-width: 2px; }
   .identity-copy { gap: 4px; }
@@ -1205,6 +1303,7 @@ function setTextInputMode() {
   .contact-row.first-row { border-bottom-width: 1px; }
   .contact-row.first-row { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
   .contact { gap: 6px; height: 34px; padding: 0 9px; border-right-width: 1px; font-size: 10px; }
+  .website-link-arrow { font-size: 19px; }
   .contact-icon { width: 15px; height: 15px; border-width: 1px; font-size: 7px; }
   .qr-button { width: 38px; height: 34px; padding: 5px 7px; border-left-width: 1px; border-radius: 0; }
   .qr-image { width: 24px; height: 24px; border-radius: 3px; }
@@ -1248,6 +1347,12 @@ function setTextInputMode() {
   .shortcut-area { min-height: 0; padding: 12px 14px 0; }
   .shortcut-grid { min-height: 0; }
   .voice-dock { padding: 0 14px 11px; }
-  .voice-button { min-height: 48px; padding: 0 16px; border-radius: 24px; font-size: 14px; line-height: 48px; }
+  .back-voice-shell { grid-template-columns: minmax(0,1fr) 48px; min-height: 48px; border-radius: 24px; box-shadow: 0 5px 17px rgba(20,67,172,.22); }
+  .back-voice-record { grid-template-columns: 24px minmax(0,1fr); min-height: 48px; padding: 0 4px 0 16px; border-radius: 24px 0 0 24px; font-size: 14px; line-height: 48px; }
+  .back-mode-button { width: 36px; height: 36px; }
+  .back-mode-button.is-voice { width: 48px; height: 28px; border-left-width: 1px; }
+  .back-text-shell { grid-template-columns: minmax(0,1fr) 40px; min-height: 48px; padding: 0 6px 0 14px; border-width: 1px; border-radius: 24px; box-shadow: 0 5px 17px rgba(23,48,88,.16); }
+  .back-message-input { height: 40px; padding: 0 4px; font-size: 14px; }
+  .back-send-button { width: 36px; height: 36px; }
 }
 </style>

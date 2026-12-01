@@ -105,12 +105,16 @@ async function api(path, options = {}) {
 
 const ADMIN_MEDIA_RULES = {
   video: { types: ["video/mp4", "video/webm"], maxBytes: 30 * 1024 * 1024, accept: "video/mp4,video/webm,.mp4,.webm", label: "视频" },
-  image: { types: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * 1024 * 1024, accept: "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp", label: "图片" }
+  image: { types: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * 1024 * 1024, accept: "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp", label: "图片" },
+  animation: { types: ["image/gif"], maxBytes: 2 * 1024 * 1024, accept: "image/gif,.gif", label: "GIF" }
 };
 
 async function uploadAdminAsset(file, kind) {
   const rule = ADMIN_MEDIA_RULES[kind];
-  if (!file || !rule?.types.includes(file.type)) throw new Error(kind === "video" ? "请选择 MP4 或 WebM 视频" : "请选择 PNG、JPEG 或 WebP 图片");
+  if (!file || !rule?.types.includes(file.type)) {
+    const message = kind === "video" ? "请选择 MP4 或 WebM 视频" : kind === "animation" ? "请选择 GIF 动画" : "请选择 PNG、JPEG 或 WebP 图片";
+    throw new Error(message);
+  }
   if (file.size > rule.maxBytes) throw new Error(`${rule.label}不能超过 ${rule.maxBytes / 1024 / 1024}MB`);
   const response = await fetch("/api/admin/media", {
     method: "POST",
@@ -263,6 +267,7 @@ function renderWorkspaceForm() {
   setField(form, "adminPassword", "");
   els.workspacePasswordHint.textContent = workspace?.passwordConfigured ? "已配置，留空表示不修改" : "未配置，至少输入 8 位";
   els.workspaceLogoField.innerHTML = fixedMediaFieldMarkup({ name: "logoUrl", label: "公司 Logo", kind: "image", value: workspace?.logoUrl || "" });
+  els.workspaceLoadingAnimationField.innerHTML = fixedMediaFieldMarkup({ name: "loadingAnimationUrl", label: "加载动画", kind: "animation", value: workspace?.companyContext?.loadingAnimationUrl || "" });
   setField(form, "industry", workspace?.companyContext?.industry || "");
   setField(form, "description", workspace?.companyContext?.description || "");
   els.openWorkspaceConsole.hidden = !workspace;
@@ -572,7 +577,7 @@ function fixedMediaFieldMarkup({ name, label, kind, value }) {
 }
 
 function mediaPreviewMarkup(kind, value) {
-  if (!value) return `<span>${kind === "video" ? "视频" : "图片"}</span>`;
+  if (!value) return `<span>${kind === "video" ? "视频" : kind === "animation" ? "GIF" : "图片"}</span>`;
   return kind === "video"
     ? `<video src="${escapeHtml(value)}" muted playsinline preload="metadata"></video>`
     : `<img src="${escapeHtml(value)}" alt=""/>`;
@@ -888,7 +893,7 @@ function startWorkspace() {
 async function saveWorkspace(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const body = { id: form.elements.id.value, slug: form.elements.slug.value, name: form.elements.name.value, logoUrl: form.elements.logoUrl.value, enabled: state.creatingWorkspace ? true : state.workspace.enabled, companyContext: { industry: form.elements.industry.value, description: form.elements.description.value } };
+  const body = { id: form.elements.id.value, slug: form.elements.slug.value, name: form.elements.name.value, logoUrl: form.elements.logoUrl.value, enabled: state.creatingWorkspace ? true : state.workspace.enabled, companyContext: { industry: form.elements.industry.value, description: form.elements.description.value, loadingAnimationUrl: form.elements.loadingAnimationUrl.value } };
   if (form.elements.adminPassword.value) body.adminPassword = form.elements.adminPassword.value;
   if (state.creatingWorkspace) {
     state.workspace = await api("/api/admin/workspaces", { method: "POST", body });

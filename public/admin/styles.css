@@ -412,6 +412,11 @@ button, a.secondary, .asset-file-button { flex: 0 0 auto; white-space: nowrap; }
 .agent-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .person-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .secondary.danger { border-color: #efc4c0; color: #b83d32; }
+#resetPersonAccess { border-color: #d39a27; background: #fff7df; color: #744300; box-shadow: none; }
+#resetPersonAccess:hover:not(:disabled), #resetPersonAccess:focus-visible { border-color: #b97800; background: #ffedb8; color: #5d3500; box-shadow: 0 0 0 3px rgba(211, 154, 39, .16); }
+#deletePerson { border-color: #df7474; background: #fff0f0; color: #a51f2d; box-shadow: none; }
+#deletePerson:hover:not(:disabled), #deletePerson:focus-visible { border-color: #c94452; background: #ffdede; color: #861522; box-shadow: 0 0 0 3px rgba(201, 68, 82, .14); }
+#resetPersonAccess:disabled, #deletePerson:disabled { border-color: #d9dee8; background: #f1f3f7; color: #939caf; box-shadow: none; }
 
 .workspace-miniapp-card { display: grid; gap: 14px; padding: 15px; border: 1px solid #dce1ec; border-radius: 7px; background: #f8f9fc; }
 .workspace-miniapp-head, .workspace-miniapp-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

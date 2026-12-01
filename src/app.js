@@ -248,13 +248,17 @@ export function createApp(config, { database = null, fetchImpl = globalThis.fetc
   app.post("/api/admin/media", express.raw({ type: () => true, limit: "30mb" }), asyncHandler(async (req, res) => {
     const mimeType = String(req.header("content-type") || "").split(";", 1)[0].trim().toLowerCase();
     const mediaType = adminAssetType(mimeType);
-    if (!mediaType || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(415).json({ error: "仅支持 PNG、JPEG、WebP 图片或 MP4、WebM 视频" });
+    if (!mediaType || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(415).json({ error: "仅支持 PNG、JPEG、WebP、GIF 图片或 MP4、WebM 视频" });
     if (req.body.length > mediaType.maxBytes) return res.status(413).json({ error: `${mediaType.label}不能超过 ${mediaType.maxBytes / 1024 / 1024}MB` });
     const filename = `${randomUUID()}.${mediaType.extension}`;
     await fs.promises.writeFile(path.join(publicMediaDir, filename), req.body, { flag: "wx" });
     const suppliedName = decodeHeaderValue(req.header("x-file-name")).replace(/[\r\n]/g, "").slice(0, 160);
     res.status(201).json({ asset: { type: mediaType.type, url: `/media/${filename}`, name: suppliedName || `${mediaType.type}.${mediaType.extension}`, mimeType } });
   }));
+  app.get("/api/public/channels/:publicSlug/loading", (req, res) => {
+    const channel = store.publicChannel(req.params.publicSlug);
+    respondFound(res, channel ? { loadingAnimationUrl: channel.workspace.loadingAnimationUrl || "" } : null);
+  });
   app.get("/api/public/channels/:publicSlug", (req, res) => respondFound(res, store.publicChannel(req.params.publicSlug)));
   app.post("/api/public/channels/:publicSlug/assistant/messages", asyncHandler(async (req, res) => {
     const channel = store.publicChannel(req.params.publicSlug);
@@ -696,7 +700,8 @@ function adminAssetType(mimeType) {
     "video/webm": { type: "video", extension: "webm", maxBytes: 30 * 1024 * 1024, label: "视频" },
     "image/jpeg": { type: "image", extension: "jpg", maxBytes: 10 * 1024 * 1024, label: "图片" },
     "image/png": { type: "image", extension: "png", maxBytes: 10 * 1024 * 1024, label: "图片" },
-    "image/webp": { type: "image", extension: "webp", maxBytes: 10 * 1024 * 1024, label: "图片" }
+    "image/webp": { type: "image", extension: "webp", maxBytes: 10 * 1024 * 1024, label: "图片" },
+    "image/gif": { type: "image", extension: "gif", maxBytes: 2 * 1024 * 1024, label: "GIF" }
   })[mimeType] || null;
 }
 

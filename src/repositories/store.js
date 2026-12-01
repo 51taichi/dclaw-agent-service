@@ -876,6 +876,7 @@ export class Store {
     if (!deployment) return null;
     const payload = this.channelPreview(deployment.id, { published: true });
     if (!payload?.workspace.enabled || !payload.person.enabled || !payload.channel.enabled || payload.channel.publishedVersion < 1) return null;
+    payload.workspace.loadingAnimationUrl = String(payload.workspace.companyContext?.loadingAnimationUrl || "");
     delete payload.workspace.companyContext;
     delete payload.person.persona;
     delete payload.person.profile;
@@ -920,6 +921,7 @@ export class Store {
         name: workspace.name,
         accent: workspace.accent,
         logoUrl: workspace.logoUrl,
+        loadingAnimationUrl: String(workspace.companyContext?.loadingAnimationUrl || ""),
         coverUrl: channel.publishedConfig.coverUrl || "/console/assets/xiaoding-card-hero-v1.webp"
       },
       miniapp: { name: miniapp.name || workspace.name },

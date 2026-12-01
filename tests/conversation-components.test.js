@@ -68,13 +68,23 @@ test("reused conversations advance the outbox cursor before sending a new messag
   assert.match(clientSource, /const syncError = await \(company \? companyOutboxReady : outboxReady\);/);
 });
 
-test("wechat business cards use login plus official nickname and avatar controls", () => {
+test("wechat business cards authorize only before the first outbound interaction", () => {
   const clientSource = readFileSync(new URL("../clients/channel-app/src/pages/card/index.vue", import.meta.url), "utf8");
   assert.doesNotMatch(clientSource, /uni\.getUserProfile\(\{/);
   assert.match(clientSource, /uni\.login\(\{ provider: "weixin"/);
   assert.match(clientSource, /dclaw:uni:wechat-profile/);
   assert.match(clientSource, /dclaw:uni:wechat-session/);
-  assert.match(clientSource, /wechatLoginVisible\.value = !wechatNickname\.value/);
+  assert.doesNotMatch(clientSource, /wechatLoginVisible\.value = !wechatNickname\.value/);
+  assert.match(clientSource, /function requireWechatInteractionAuthorization\(action\)/);
+  assert.match(clientSource, /pendingWechatInteraction = action/);
+  assert.match(clientSource, /function resumeWechatInteraction\(\)/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => sendFrontText\(text, \{ displayText \}\)\)\) return;/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => sendCompanyText\(text, \{ displayText, clearInput \}\)\)\) return;/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => submitChoice\(target, payload\)\)\) return;/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => submitFrontLead\(payload\)\)\) return;/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => submitCompanyLead\(payload\)\)\) return;/);
+  assert.match(clientSource, /if \(!requireWechatInteractionAuthorization\(\(\) => showToast\("授权成功，请重新按住说话"\)\)\) return;/);
+  assert.match(clientSource, /persistWechatProfile\(saved\.profile\?\.nickName \|\| nickName, wechatAvatarDraft\.value\);\s+resumeWechatInteraction\(\);/);
   assert.match(clientSource, /type="nickname"/);
   assert.match(clientSource, /open-type="chooseAvatar"/);
   assert.match(clientSource, /\/api\/public\/wechat\/login/);
@@ -82,6 +92,33 @@ test("wechat business cards use login plus official nickname and avatar controls
   assert.match(clientSource, /displayName: conversationDisplayName\(company\)/);
   assert.match(clientSource, /return wechatNickname\.value \|\| \(company \? "公司名片访客" : "名片访客"\)/);
   assert.match(clientSource, />暂不授权<\/button>/);
+  assert.match(clientSource, /浏览名片无需授权/);
+});
+
+test("company card back supports switching between voice and text input", () => {
+  const clientSource = readFileSync(new URL("../clients/channel-app/src/pages/card/index.vue", import.meta.url), "utf8");
+  assert.match(clientSource, /const companyInput = ref\(""\)/);
+  assert.match(clientSource, /const backInputMode = ref\("voice"\)/);
+  assert.match(clientSource, /aria-label="切换文字输入" @tap="setCompanyTextInputMode"/);
+  assert.match(clientSource, /class="back-message-input" v-model="companyInput"/);
+  assert.match(clientSource, /sendCompanyText\(companyInput, \{ clearInput: true \}\)/);
+  assert.match(clientSource, /aria-label="切换语音输入" @tap="setCompanyVoiceInputMode"/);
+  assert.match(clientSource, /if \(clearInput\) companyInput\.value = ""/);
+});
+
+test("miniapp website contact opens an HTTPS web-view page", () => {
+  const pages = readFileSync(new URL("../clients/channel-app/src/pages.json", import.meta.url), "utf8");
+  const cardSource = readFileSync(new URL("../clients/channel-app/src/pages/card/index.vue", import.meta.url), "utf8");
+  const webviewSource = readFileSync(new URL("../clients/channel-app/src/pages/webview/index.vue", import.meta.url), "utf8");
+  assert.match(pages, /"path": "pages\/webview\/index"/);
+  assert.match(cardSource, /aria-label="打开公司官网"[^>]*@tap="openWebsite"/);
+  assert.match(cardSource, /<AppIcon name="globe" tone="white" :size="15"/);
+  assert.match(cardSource, /website-link-arrow">›/);
+  assert.match(cardSource, /hover-class="contact-link-active"/);
+  assert.ok(cardSource.includes('const url = /^https?:\\/\\//i.test(rawWebsite) ? rawWebsite : `https://${rawWebsite}`;'));
+  assert.match(cardSource, /uni\.navigateTo\(\{ url: `\/pages\/webview\/index\?url=\$\{encodeURIComponent\(url\)\}` \}\)/);
+  assert.match(webviewSource, /<web-view v-if="websiteUrl" :src="websiteUrl" \/>/);
+  assert.ok(webviewSource.includes('if (!/^https:\\/\\/[^\\s]+$/i.test(url))'));
 });
 
 test("miniapp opens on a workspace roster and navigates to independently shareable cards", () => {
@@ -205,12 +242,10 @@ test("agent responses render as plain answer cards and message defaults to custo
   assert.doesNotMatch(miniappCard, /company-disclosure/);
 });
 
-test("wechat miniapp omits card page back buttons without changing web navigation", () => {
+test("business card omits custom page back buttons on every client", () => {
   const miniappCard = readFileSync(new URL("../clients/channel-app/src/pages/card/index.vue", import.meta.url), "utf8");
-  const guardedBackButtons = miniappCard.match(/<!-- #ifndef MP-WEIXIN -->\s*<view class="miniapp-chrome"><button class="back-button"/g) || [];
-  assert.equal(guardedBackButtons.length, 2);
-  assert.match(miniappCard, /aria-label="返回名片首页" @tap="goBack"/);
-  assert.match(miniappCard, /aria-label="返回个人名片" @tap="face = 'front'"/);
+  assert.doesNotMatch(miniappCard, /miniapp-chrome|back-button|back-button-label/);
+  assert.doesNotMatch(miniappCard, /aria-label="返回名片首页"|aria-label="返回个人名片"/);
 });
 
 test("suggested questions have a clear prompt label", () => {
@@ -419,6 +454,23 @@ test("smart employee editor exposes a guarded delete action", () => {
   assert.match(adminSource, /api\(`\/api\/admin\/people\/\$\{encodeURIComponent\(person\.id\)\}`.*, \{ method: "DELETE" \}/s);
   assert.match(adminStyles, /\.person-delete-dialog-body/);
   assert.doesNotMatch(adminSource, /class="deploy-dialog confirm-dialog"/);
+});
+
+test("smart employee editor exposes personal console activation and reset controls", () => {
+  const adminHtml = readFileSync(new URL("../public/admin/index.html", import.meta.url), "utf8");
+  const adminSource = readFileSync(new URL("../public/admin/app.js", import.meta.url), "utf8");
+  const employeeHtml = readFileSync(new URL("../public/employee/index.html", import.meta.url), "utf8");
+  const employeeSource = readFileSync(new URL("../public/employee/app.js", import.meta.url), "utf8");
+  const consoleSource = readFileSync(new URL("../public/console/app.js", import.meta.url), "utf8");
+  assert.match(adminHtml, /id="personAccessSection"/);
+  assert.match(adminHtml, /id="copyPersonAccess"[^>]*>.*复制链接/s);
+  assert.match(adminHtml, /id="resetPersonAccess"[^>]*>.*重置密码与链接/s);
+  assert.match(adminSource, /api\/admin\/people\/\$\{encodeURIComponent\(state\.person\.id\)\}\/access\/reset/);
+  assert.match(employeeHtml, /id="confirmPassword"/);
+  assert.match(employeeSource, /api\/employee\/auth\/activate/);
+  assert.match(employeeSource, /location\.replace\(`\/console\/\?person=/);
+  assert.match(consoleSource, /"X-DClaw-Auth-Scope": "person"/);
+  assert.match(consoleSource, /api\/employee\/auth\/session\?person=/);
 });
 
 test("smart employee list supports drag and explicit up-down ordering", () => {

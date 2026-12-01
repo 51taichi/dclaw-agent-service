@@ -194,6 +194,14 @@ test("public miniapp home resolves its workspace by AppID and lists only publish
   const app = await fixture();
   t.after(() => app.close());
 
+  await request(app.baseUrl, "/api/admin/workspaces/dingmai", { method: "PUT", body: {
+    companyContext: {
+      industry: "教育服务",
+      description: "顶脉教育集团智能服务工作区",
+      loadingAnimationUrl: "/media/dingmai-loading.gif"
+    }
+  } });
+
   await request(app.baseUrl, "/api/admin/workspaces/dingmai/miniapp", { method: "PUT", body: {
     mode: "dedicated",
     name: "顶脉智能名片",
@@ -212,6 +220,7 @@ test("public miniapp home resolves its workspace by AppID and lists only publish
   assert.equal(home.response.status, 200);
   assert.equal(home.data.workspace.id, "dingmai");
   assert.equal(home.data.workspace.name, "顶脉教育集团");
+  assert.equal(home.data.workspace.loadingAnimationUrl, "/media/dingmai-loading.gif");
   assert.equal(home.data.workspace.coverUrl, "/uploads/workspace-card-cover.webp");
   assert.equal(home.data.cards.length, 1);
   assert.equal(home.data.cards[0].person.name, "向小顶");
@@ -547,6 +556,26 @@ test("channel draft is private until publish and preview is schema-versioned", a
   assert.match(uploadedImageAsset.asset.url, /^\/media\/[a-f0-9-]+\.webp$/);
   assert.equal((await fetch(`${app.baseUrl}${uploadedImageAsset.asset.url}`)).status, 200);
 
+  const uploadedAnimation = await fetch(`${app.baseUrl}/api/admin/media`, {
+    method: "POST",
+    headers: { "content-type": "image/gif", "x-file-name": encodeURIComponent("名片加载.gif") },
+    body: new Uint8Array([71, 73, 70, 56, 57, 97, 1, 0, 1, 0])
+  });
+  assert.equal(uploadedAnimation.status, 201);
+  const uploadedAnimationAsset = await uploadedAnimation.json();
+  assert.equal(uploadedAnimationAsset.asset.type, "image");
+  assert.equal(uploadedAnimationAsset.asset.name, "名片加载.gif");
+  assert.match(uploadedAnimationAsset.asset.url, /^\/media\/[a-f0-9-]+\.gif$/);
+  assert.equal((await fetch(`${app.baseUrl}${uploadedAnimationAsset.asset.url}`)).status, 200);
+  const updatedWorkspace = await request(app.baseUrl, "/api/admin/workspaces/dingmai", { method: "PUT", body: {
+    companyContext: {
+      industry: "教育服务",
+      description: "顶脉教育集团智能服务工作区",
+      loadingAnimationUrl: uploadedAnimationAsset.asset.url
+    }
+  } });
+  assert.equal(updatedWorkspace.data.companyContext.loadingAnimationUrl, uploadedAnimationAsset.asset.url);
+
   const channelConfig = {
     ...draft.data.channel.config,
     assistantName: "顶脉企业助手",
@@ -590,11 +619,14 @@ test("channel draft is private until publish and preview is schema-versioned", a
   assert.equal(publicView.data.channel.config.voiceEnabled, false);
   assert.equal(publicView.data.deployment.config.coverUrl, uploadedImageAsset.asset.url);
   assert.equal(publicView.data.deployment.config.leadFormEnabled, false);
+  assert.equal(publicView.data.workspace.loadingAnimationUrl, uploadedAnimationAsset.asset.url);
   assert.equal(publicView.data.endpoints.publicPage, "/channels/dingmai-assistant");
   assert.equal(publicView.data.endpoints.publicMedia, "/api/public/channels/dingmai-assistant/media");
   assert.equal("companyContext" in publicView.data.workspace, false);
   assert.equal("persona" in publicView.data.person, false);
   assert.equal("profile" in publicView.data.person, false);
+  const loadingPresentation = await request(app.baseUrl, "/api/public/channels/dingmai-assistant/loading");
+  assert.deepEqual(loadingPresentation.data, { loadingAnimationUrl: uploadedAnimationAsset.asset.url });
 
   await request(app.baseUrl, "/api/admin/people/dingmai-assistant", { method: "PUT", body: { profile: { ...personProfile, biography: "尚未发布的新简介" } } });
   const changedDraft = await request(app.baseUrl, "/api/admin/deployments/dingmai-miniapp-assistant/preview");
